@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0e1014">
+<title>Setlist Tempo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <main id="main">
+
+    <!-- ============ METRÓNOMO ============ -->
+    <section id="view-metro" class="view active">
+      <div id="listbar" class="listbar hidden">
+        <button class="icon-btn" id="btn-prev" data-action="prev-song" aria-label="Canción anterior">&#8249;</button>
+        <div class="listbar-mid">
+          <div id="listbar-name" class="listbar-name"></div>
+          <div id="listbar-pos" class="listbar-pos"></div>
+        </div>
+        <button class="icon-btn" id="btn-next" data-action="next-song" aria-label="Canción siguiente">&#8250;</button>
+      </div>
+
+      <div class="now">
+        <div id="now-title" class="now-title">Tempo libre</div>
+        <div id="now-sub" class="now-sub"></div>
+      </div>
+
+      <div class="wheel-wrap">
+        <svg id="wheel" viewBox="-160 -160 320 320" aria-label="Rueda de tempo">
+          <circle class="w-ring" r="140"></circle>
+          <g id="wheel-rot"></g>
+          <circle class="w-hub" r="88"></circle>
+          <polygon class="w-pointer" points="0,-138 -10,-158 10,-158"></polygon>
+        </svg>
+        <div class="wheel-center">
+          <div id="bpm-val" class="bpm-val">100</div>
+          <div class="bpm-label">BPM</div>
+          <div id="tempo-name" class="tempo-name">Andante</div>
+        </div>
+      </div>
+
+      <div class="step-row">
+        <button class="step" data-step="-5">&minus;5</button>
+        <button class="step" data-step="-1">&minus;1</button>
+        <button class="step edit" data-action="edit-bpm" aria-label="Escribir BPM">&#9998;</button>
+        <button class="step" data-step="1">+1</button>
+        <button class="step" data-step="5">+5</button>
+      </div>
+
+      <div id="beats" class="beats"></div>
+
+      <div class="opts-row">
+        <label class="opt">Compás
+          <select id="sel-beats">
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+            <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+            <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+            <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+          </select>
+        </label>
+        <label class="opt switch"><input type="checkbox" id="chk-sound" checked> Sonido</label>
+      </div>
+
+      <div class="main-actions">
+        <button id="btn-tap" class="btn-tap">TAP</button>
+        <button id="btn-play" class="btn-play" data-action="toggle-play">&#9654; Iniciar</button>
+      </div>
+
+      <button class="btn link" data-action="save-tempo">+ Guardar este tempo en la biblioteca</button>
+    </section>
+
+    <!-- ============ BIBLIOTECA ============ -->
+    <section id="view-library" class="view">
+      <div class="view-head">
+        <h2>Biblioteca</h2>
+        <div>
+          <button class="btn small" data-action="backup">Respaldo</button>
+          <button class="btn small primary" data-action="add-song">+ Canci&oacute;n</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Buscar t&iacute;tulo, artista o BPM">
+        <select id="sort">
+          <option value="title">A&ndash;Z</option>
+          <option value="bpm">BPM</option>
+          <option value="recent">Recientes</option>
+        </select>
+      </div>
+      <div id="song-list" class="list"></div>
+    </section>
+
+    <!-- ============ PLAYLISTS ============ -->
+    <section id="view-playlists" class="view">
+      <div id="pl-index">
+        <div class="view-head">
+          <h2>Playlists</h2>
+          <button class="btn small primary" data-action="new-playlist">+ Nueva</button>
+        </div>
+        <div id="pl-list" class="list"></div>
+      </div>
+      <div id="pl-detail" class="hidden">
+        <div class="view-head">
+          <button class="btn small" data-action="pl-back">&#8249; Playlists</button>
+          <button class="btn small" data-action="pl-menu">&#8943;</button>
+        </div>
+        <h2 id="pl-title" class="pl-title"></h2>
+        <div id="pl-meta" class="pl-meta"></div>
+        <div class="pl-actions">
+          <button class="btn primary" data-action="pl-play">&#9654; Reproducir</button>
+          <button class="btn" data-action="pl-add-songs">+ Canciones</button>
+        </div>
+        <div id="pl-songs" class="list"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <nav id="nav">
+    <button class="nav-btn active" data-tab="metro"><span class="nav-ic">&#9201;</span><span>Metr&oacute;nomo</span></button>
+    <button class="nav-btn" data-tab="library"><span class="nav-ic">&#9835;</span><span>Biblioteca</span></button>
+    <button class="nav-btn" data-tab="playlists"><span class="nav-ic">&#9776;</span><span>Playlists</span></button>
+  </nav>
+</div>
+
+<div id="modal" class="modal hidden"><div id="modal-card" class="modal-card"></div></div>
+<div id="toast" class="toast"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
