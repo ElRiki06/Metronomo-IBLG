@@ -3,6 +3,7 @@
   'use strict';
 
   var B = window.BpmAnalysis;
+var Y = window.YoutubeBpm;
   var WORKER_URL = 'bpm/detector.worker.js';
 
   var els = {};
@@ -17,6 +18,7 @@
 var analysisTimer = null;
 var analyzedSeconds = 0;
 var analyzedWholeTrack = false;
+var sourceMode = 'file';
 
   function byId(id) { return document.getElementById(id); }
 
@@ -27,6 +29,9 @@ var analyzedWholeTrack = false;
     els.setup = byId('detect-setup');
     els.result = byId('detect-result');
     els.noPulse = byId('detect-nopulse');
+els.youtube = byId('detect-youtube');
+els.sourceFile = els.section.querySelector('input[name="detect-source"][value="file"]');
+els.sourceYoutube = els.section.querySelector('input[name="detect-source"][value="youtube"]');
     els.title = byId('detect-title');
     els.drop = byId('detect-drop');
     els.file = byId('detect-file');
@@ -38,8 +43,8 @@ var analyzedWholeTrack = false;
     els.status = byId('detect-status');
     els.statusTitle = byId('detect-status-title');
     els.statusDetail = byId('detect-status-detail');
-    els.cancel = els.section.querySelector('.detect-cancel');
-    els.wave = els.section.querySelector('.detect-wave');
+    els.cancel = els.status.querySelector('.detect-cancel');
+    els.wave = els.status.querySelector('.detect-wave');
     els.analyze = byId('detect-analyze');
     els.bpm = byId('detect-bpm');
     els.tempoName = byId('detect-tempo-name');
@@ -49,6 +54,8 @@ els.resultNote = byId('detect-result-note');
 
     els.file.addEventListener('change', onFileChange);
     els.section.addEventListener('click', onSectionClick);
+els.section.addEventListener('change', onSourceChange);
+if (Y && Y.init) Y.init();
     resetAll();
   }
 
@@ -85,6 +92,10 @@ els.resultNote = byId('detect-result-note');
   }
 
   function resetAll() {
+if (Y && Y.reset) Y.reset();
+sourceMode = 'file';
+syncSource();
+if (els.youtube) els.youtube.classList.add('hidden');
  clearDeadline();
     requestSeq++;
     abortReader();
@@ -155,10 +166,51 @@ els.resultNote = byId('detect-result-note');
     updateControls();
   }
 
-  function onSectionClick(event) {
+  function onSourceChange(event) {
+if (!event.target || event.target.name !== 'detect-source') return;
+setSource(event.target.value);
+}
+
+function syncSource() {
+if (els.sourceFile) els.sourceFile.checked = sourceMode === 'file';
+if (els.sourceYoutube) els.sourceYoutube.checked = sourceMode === 'youtube';
+}
+
+function setSource(source) {
+var next = source === 'youtube' ? 'youtube' : 'file';
+if (next === sourceMode) { syncSource(); return; }
+if (next === 'youtube') {
+if (state === 'analyzing') { cancelAnalysis(); hideStatus(); }
+if (els.setup) els.setup.classList.add('hidden');
+if (els.result) els.result.classList.add('hidden');
+if (els.noPulse) els.noPulse.classList.add('hidden');
+if (els.youtube) els.youtube.classList.remove('hidden');
+sourceMode = 'youtube';
+syncSource();
+if (Y && Y.onShow) Y.onShow();
+return;
+}
+if (Y && Y.onHide) Y.onHide();
+if (els.youtube) els.youtube.classList.add('hidden');
+sourceMode = 'file';
+syncSource();
+renderFilePanel();
+}
+
+function renderFilePanel() {
+if (!els.setup) return;
+var result = state === 'result';
+var nopulse = state === 'nopulse';
+els.setup.classList.toggle('hidden', result || nopulse);
+els.result.classList.toggle('hidden', !result);
+els.noPulse.classList.toggle('hidden', !nopulse);
+}
+
+function onSectionClick(event) {
     var action = findAction(event.target);
     if (!action) return;
     if (action === 'detect-analyze') { startAnalysis(); return; }
+if (action === 'detect-source-file') { setSource('file'); if (els.file) setTimeout(function () { els.file.focus(); }, 0); return; }
     if (action === 'detect-cancel') { cancelAnalysis(); return; }
     if (action === 'detect-another') { startAnother(); return; }
     if (action === 'detect-half') { adjustCurrent(0.5); return; }
@@ -376,7 +428,7 @@ els.resultNote = byId('detect-result-note');
 
   function useResult() {
     if (state !== 'result' || !B.isValidBpm(currentBpm)) return;
-    window.SetlistTempo.setBpm(currentBpm);
+    window.SetlistTempo.setBpm(currentBpm, { persist: true });
     window.SetlistTempo.toast('Tempo aplicado: ' + B.formatBpm(currentBpm) + ' BPM');
     close();
   }

@@ -87,15 +87,19 @@
     return normalize({});
   }
   var state = load();
+var persistedBpm = state.bpm;
   var saveTimer = null;
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+  function save() {
+ var snapshot = { songs: state.songs, playlists: state.playlists, bpm: persistedBpm, beats: state.beats, sound: state.sound };
+ try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot)); } catch (e) {}
+}
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
 
   function songById(id) { for (var i = 0; i < state.songs.length; i++) if (state.songs[i].id === id) return state.songs[i]; return null; }
   function plById(id) { for (var i = 0; i < state.playlists.length; i++) if (state.playlists[i].id === id) return state.playlists[i]; return null; }
 
   /* estado de ejecución (no se guarda) */
-  var run = { tab: 'metro', plOpen: null, current: null, list: null, search: '', sort: 'title' };
+  var run = { tab: 'metro', plOpen: null, current: null, list: null, search: '', sort: 'title', catalogBpm: false };
 
   /* ================= toast ================= */
   var toastTimer = null;
@@ -193,12 +197,30 @@
   function togglePlay() { if (playing) stop(); else start(); }
 
   /* ================= tempo ================= */
-  function setBpm(v) {
+  function setBpm(v, opts) {
+var transient = run.catalogBpm;
+if (opts && opts.persist === true) transient = false;
+else if (opts && opts.transient === true) transient = true;
     state.bpm = clamp(roundBpm(v), MIN_BPM, MAX_BPM);
+if (!transient) { run.catalogBpm = false; persistedBpm = state.bpm; }
     renderMetro();
     saveSoon();
   }
-  function setBeats(n) {
+  function applyCatalogBpm(v) {
+var bpm = roundBpm(v);
+if (!isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) return false;
+run.current = null;
+run.list = null;
+run.catalogBpm = true;
+state.bpm = bpm;
+beatIdx = 0;
+taps = [];
+renderMetro();
+saveSoon();
+return true;
+}
+
+function setBeats(n) {
     state.beats = clamp(n, 1, 12);
     beatIdx = beatIdx % state.beats;
     renderBeats();
@@ -214,7 +236,7 @@
     if (taps.length > 8) taps.shift();
     if (taps.length >= 2) {
       var total = taps[taps.length - 1] - taps[0];
-      if (total > 0) setBpm(Math.round(60000 / (total / (taps.length - 1))));
+      if (total > 0) setBpm(Math.round(60000 / (total / (taps.length - 1))), { persist: true });
     }
     var b = $('btn-tap');
     b.classList.add('pulse');
@@ -272,6 +294,8 @@
     var s = songById(id);
     if (!s) return;
     state.bpm = s.bpm;
+persistedBpm = state.bpm;
+run.catalogBpm = false;
     state.beats = s.beats || 4;
     run.current = id;
     beatIdx = beatIdx % state.beats;
@@ -334,6 +358,10 @@
       if (roundBpm(s.bpm) !== roundBpm(state.bpm)) sub = (sub ? sub + ' · ' : '') + 'original: ' + fmt(s.bpm) + ' BPM';
     }
     $('now-sub').textContent = sub;
+if (run.catalogBpm) {
+$('now-title').textContent = 'Tempo de catálogo';
+$('now-sub').textContent = 'Sonovault · solo esta sesión';
+}
 
     var lb = $('listbar');
     var pl = run.list ? plById(run.list.id) : null;
@@ -485,7 +513,7 @@
       ok: function () {
         var v = parseFloat(String($('f-bpm').value).replace(',', '.'));
         if (!isFinite(v) || v < MIN_BPM || v > MAX_BPM) { setErr('Usa un valor entre ' + MIN_BPM + ' y ' + MAX_BPM + '.'); return; }
-        closeModal(); setBpm(v);
+        closeModal(); setBpm(v, { persist: true });
       }
     };
     setTimeout(function () { var f = $('f-bpm'); if (f) { f.focus(); f.select(); } }, 50);
@@ -702,6 +730,7 @@
       case 'detect-close': if (window.BpmDetector) window.BpmDetector.close(); break;
       case 'edit-bpm': bpmModal(); break;
       case 'save-tempo':
+if (run.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en la biblioteca.'); break; }
         var cur = run.current ? songById(run.current) : null;
         songForm(cur, { bpm: state.bpm, beats: state.beats }, true);
         break;
@@ -755,6 +784,7 @@
 
   window.SetlistTempo = {
     setBpm: setBpm,
+applyCatalogBpm: applyCatalogBpm,
     showTab: showTab,
     toast: toast,
     tempoName: tempoName

@@ -76,12 +76,20 @@
         </span>
         <span class="detect-entry-copy">
           <strong>Detectar BPM</strong>
-          <small>Analiza un MP3 y usa su tempo</small>
+          <small>Analiza un MP3 o busca el BPM de un video</small>
         </span>
         <span class="detect-entry-arrow" aria-hidden="true">&#8250;</span>
       </button>
 
       <button class="btn link" data-action="save-tempo">+ Guardar este tempo en la biblioteca</button>
+
+      <a class="btn download-link" href="https://flacdownloader.com/" target="_blank" rel="noopener noreferrer">
+        <span>Descargar música</span>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M7 17 17 7M9 7h8v8"/>
+        </svg>
+        <span class="sr-only">(se abre en una pestaña nueva)</span>
+      </a>
     </section>
 
     <!-- ============ BIBLIOTECA ============ -->
@@ -134,11 +142,17 @@
         <button class="icon-btn detect-back" type="button" data-action="detect-close" aria-label="Volver al metrónomo">&#8249;</button>
         <div class="detect-heading">
           <h1 id="detect-title" tabindex="-1">Detector de BPM</h1>
-          <p>Analiza un fragmento y descubre su tempo</p>
+          <p>Analiza un MP3 o consulta un video</p>
         </div>
       </div>
 
-      <div id="detect-setup" class="detect-setup">
+      <fieldset class="detect-source">
+ <legend class="sr-only">Fuente del tempo</legend>
+ <label><input type="radio" name="detect-source" value="file" checked><span>Archivo MP3</span></label>
+ <label><input type="radio" name="detect-source" value="youtube"><span>YouTube</span></label>
+ </fieldset>
+
+ <div id="detect-setup" class="detect-setup">
         <label class="file-drop" id="detect-drop">
           <span class="file-drop-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -198,7 +212,60 @@
         <button class="btn primary" type="button" data-action="detect-another">Probar otro archivo</button>
         <button class="btn link" type="button" data-action="detect-close">Volver al metrónomo</button>
       </div>
-    </section>
+
+ <div id="detect-youtube" class="detect-youtube hidden">
+ <form id="yt-form" class="yt-form" novalidate>
+ <label class="yt-field" for="yt-url">Enlace del video</label>
+ <input id="yt-url" class="yt-input" type="url" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="2048" required placeholder="https://youtube.com/watch?v=..." aria-describedby="yt-help yt-error">
+ <p class="yt-help" id="yt-help">Pega el enlace de un video de YouTube. También puedes usar un enlace corto.</p>
+ <div id="yt-error" class="detect-error hidden" role="alert" tabindex="-1"></div>
+ <button class="btn primary detect-wide" id="yt-submit" type="submit">Buscar BPM</button>
+ </form>
+
+ <div id="yt-status" class="detect-status hidden" role="status" aria-live="polite" aria-atomic="true">
+ <span class="detect-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+ <span class="detect-status-copy">
+ <strong id="yt-status-title">Buscando en Sonovault…</strong>
+ <span id="yt-status-detail">Consultando el tempo de catálogo</span>
+ </span>
+ <button class="btn small detect-cancel" id="yt-cancel" type="button" data-action="yt-cancel">Cancelar</button>
+ </div>
+
+ <div id="yt-result" class="detect-result hidden" role="status" aria-live="polite" tabindex="-1">
+ <span class="yt-badge">BPM de catálogo</span>
+ <h2 id="yt-title" class="yt-title"></h2>
+ <p id="yt-artist" class="yt-artist"></p>
+ <div class="detect-bpm-wrap">
+ <span class="detect-bpm" id="yt-bpm">120</span>
+ <span class="detect-bpm-unit">BPM</span>
+ </div>
+ <p class="detect-tempo-name" id="yt-tempo">Andante</p>
+ <p class="yt-source" id="yt-source">Sonovault · tempo: Lexicon DJ</p>
+ <div class="detect-adjust" role="group" aria-label="Ajustar el tempo de catálogo">
+ <button class="detect-adjust-btn" id="yt-half" type="button" data-action="yt-half" aria-label="Dividir el tempo entre dos">÷ 2</button>
+ <button class="detect-adjust-btn" id="yt-double" type="button" data-action="yt-double" aria-label="Duplicar el tempo">× 2</button>
+ </div>
+ <button class="btn primary detect-wide" id="yt-use" type="button" data-action="yt-use">Usar en el metrónomo</button>
+ <button class="btn link detect-another" id="yt-another" type="button" data-action="yt-another">Buscar otra canción</button>
+ <p class="detect-result-note" id="yt-note">Se aplica solo a esta sesión. No se guarda en tu biblioteca.</p>
+ </div>
+
+ <div id="yt-nobpm" class="detect-empty hidden" role="status" aria-live="polite" tabindex="-1">
+ <span class="detect-empty-icon" aria-hidden="true">
+ <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M3 12h3l2-5 3 10 2.5-6 2 3H21"/>
+ </svg>
+ </span>
+ <span class="yt-badge">Sin BPM</span>
+ <h2 id="yt-nobpm-title"></h2>
+ <p class="yt-artist" id="yt-nobpm-artist"></p>
+ <p>Sonovault no tiene un BPM para esta canción.</p>
+ <p>Puedes analizar un MP3 o probar otro enlace.</p>
+ <button class="btn primary" id="yt-nobpm-another" type="button" data-action="yt-nobpm-another">Buscar otra canción</button>
+ <button class="btn link" type="button" data-action="detect-source-file">Analizar un MP3</button>
+ <button class="btn link" type="button" data-action="detect-close">Volver al metrónomo</button>
+ </div>
+</section>
 
   </main>
 
@@ -214,6 +281,8 @@
 
 <script src="app.js"></script>
 <script src="bpm/analysis.js"></script>
+<script src="bpm/youtube-url.js"></script>
+<script src="bpm/youtube.js"></script>
 <script src="bpm/detector.js"></script>
 </body>
 </html>

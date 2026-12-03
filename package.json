@@ -8,7 +8,7 @@
   "apk": "npm run sync && cd android && ./gradlew assembleDebug",
   "prepare:essentia": "node scripts/prepare-essentia.mjs",
   "postinstall": "node scripts/prepare-essentia.mjs",
-  "test": "npm run prepare:essentia && node --test tests/analysis.test.js tests/essentia.test.js"
+  "test": "npm run prepare:essentia && node --test tests/analysis.test.js tests/essentia.test.js tests/youtube-url.test.js tests/main-page.test.js"
  },
  "dependencies": {
   "@capacitor/android": "^6.2.0",
