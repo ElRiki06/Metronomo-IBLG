@@ -68,6 +68,19 @@
         <button id="btn-play" class="btn-play" data-action="toggle-play">&#9654; Iniciar</button>
       </div>
 
+      <button class="detect-entry" type="button" data-action="open-detect">
+        <span class="detect-entry-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2.5 12h2.1l1.8-5 3.1 10 2.6-7 1.7 4h5.7"/>
+          </svg>
+        </span>
+        <span class="detect-entry-copy">
+          <strong>Detectar BPM</strong>
+          <small>Analiza un MP3 y usa su tempo</small>
+        </span>
+        <span class="detect-entry-arrow" aria-hidden="true">&#8250;</span>
+      </button>
+
       <button class="btn link" data-action="save-tempo">+ Guardar este tempo en la biblioteca</button>
     </section>
 
@@ -115,6 +128,78 @@
       </div>
     </section>
 
+    <!-- ============ DETECTOR DE BPM ============ -->
+    <section id="view-detect" class="view detect" aria-labelledby="detect-title">
+      <div class="detect-head">
+        <button class="icon-btn detect-back" type="button" data-action="detect-close" aria-label="Volver al metrónomo">&#8249;</button>
+        <div class="detect-heading">
+          <h1 id="detect-title" tabindex="-1">Detector de BPM</h1>
+          <p>Analiza un fragmento y descubre su tempo</p>
+        </div>
+      </div>
+
+      <div id="detect-setup" class="detect-setup">
+        <label class="file-drop" id="detect-drop">
+          <span class="file-drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18V6l9-2v12"/>
+              <circle cx="6.5" cy="18" r="2.5"/>
+              <circle cx="15.5" cy="16" r="2.5"/>
+            </svg>
+          </span>
+          <span class="file-drop-body">
+            <span class="file-drop-title" id="detect-file-name">Elegir un archivo MP3</span>
+            <span class="file-drop-hint" id="detect-file-hint">Toca para buscar en tu dispositivo</span>
+            <span class="file-drop-meta" id="detect-file-meta">MP3 · máx. 12 MB · 5 min</span>
+          </span>
+          <span class="file-drop-action hidden" id="detect-file-action">Cambiar</span>
+          <input class="sr-only" id="detect-file" type="file" accept=".mp3,audio/mpeg" aria-describedby="detect-file-meta">
+        </label>
+
+        <div id="detect-error" class="detect-error hidden" role="alert" tabindex="-1"></div>
+
+        <div id="detect-status" class="detect-status hidden" role="status" aria-live="polite" aria-atomic="true">
+          <span class="detect-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          <span class="detect-status-copy">
+            <strong id="detect-status-title">Preparando análisis</strong>
+            <span id="detect-status-detail">El audio se procesa en tu dispositivo</span>
+          </span>
+          <button class="btn small detect-cancel" type="button" data-action="detect-cancel">Cancelar</button>
+        </div>
+
+        <button class="btn primary detect-analyze" id="detect-analyze" type="button" data-action="detect-analyze" disabled>Analizar audio</button>
+        <p class="detect-note">Se analiza el fragmento con más energía de la canción. El audio no se sube a Internet.</p>
+      </div>
+
+      <div id="detect-result" class="detect-result hidden" role="status" aria-live="polite" tabindex="-1">
+        <p class="detect-kicker">Tempo detectado</p>
+        <div class="detect-bpm-wrap">
+          <span class="detect-bpm" id="detect-bpm">120</span>
+          <span class="detect-bpm-unit">BPM</span>
+        </div>
+        <p class="detect-tempo-name" id="detect-tempo-name">Andante</p>
+        <div class="detect-adjust" role="group" aria-label="Ajustar el tempo detectado">
+          <button class="detect-adjust-btn" type="button" data-action="detect-half" aria-label="Dividir el tempo entre dos">÷ 2</button>
+          <button class="detect-adjust-btn" type="button" data-action="detect-double" aria-label="Duplicar el tempo">× 2</button>
+        </div>
+        <button class="btn primary detect-wide" type="button" data-action="detect-use">Usar en el metrónomo</button>
+        <button class="btn link detect-another" type="button" data-action="detect-another">Analizar otro archivo</button>
+        <p class="detect-result-note" id="detect-result-note">Puedes ajustar el tempo después en el metrónomo.</p>
+      </div>
+
+      <div id="detect-nopulse" class="detect-empty hidden" role="status" aria-live="polite" tabindex="-1">
+        <span class="detect-empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12h3l2-5 3 10 2.5-6 2 3H21"/>
+          </svg>
+        </span>
+        <h2>No pudimos determinar el tempo</h2>
+        <p>Prueba con otra canción o con un fragmento que tenga un pulso más claro.</p>
+        <button class="btn primary" type="button" data-action="detect-another">Probar otro archivo</button>
+        <button class="btn link" type="button" data-action="detect-close">Volver al metrónomo</button>
+      </div>
+    </section>
+
   </main>
 
   <nav id="nav">
@@ -128,5 +213,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="app.js"></script>
+<script src="bpm/analysis.js"></script>
+<script src="bpm/detector.js"></script>
 </body>
 </html>

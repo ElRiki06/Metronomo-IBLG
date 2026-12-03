@@ -9,11 +9,11 @@
   /* ================= utilidades ================= */
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
-  function round1(v) { return Math.round(v * 10) / 10; }
+  function roundBpm(v) { return Math.round(v); }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
-  function fmt(b) { b = round1(b); return b % 1 === 0 ? String(b) : b.toFixed(1); }
+  function fmt(b) { return String(roundBpm(b)); }
   function tempoName(b) {
     if (b < 60) return 'Largo';
     if (b < 76) return 'Adagio';
@@ -34,7 +34,7 @@
       id: String(s.id || uid()),
       title: s.title.trim().slice(0, 80),
       artist: String(s.artist || '').slice(0, 80),
-      bpm: clamp(round1(bpm), MIN_BPM, MAX_BPM),
+      bpm: clamp(roundBpm(bpm), MIN_BPM, MAX_BPM),
       beats: clamp(parseInt(s.beats, 10) || 4, 1, 12),
       notes: String(s.notes || '').slice(0, 500),
       created: s.created || Date.now()
@@ -65,7 +65,7 @@
     var st = {
       songs: sanitizeSongs(d.songs),
       playlists: sanitizePlaylists(d.playlists),
-      bpm: clamp(round1(parseFloat(d.bpm) || 100), MIN_BPM, MAX_BPM),
+      bpm: clamp(roundBpm(parseFloat(d.bpm) || 100), MIN_BPM, MAX_BPM),
       beats: clamp(parseInt(d.beats, 10) || 4, 1, 12),
       sound: d.sound !== false
     };
@@ -194,7 +194,7 @@
 
   /* ================= tempo ================= */
   function setBpm(v) {
-    state.bpm = clamp(round1(v), MIN_BPM, MAX_BPM);
+    state.bpm = clamp(roundBpm(v), MIN_BPM, MAX_BPM);
     renderMetro();
     saveSoon();
   }
@@ -331,7 +331,7 @@
     var sub = 'Gira la rueda o toca TAP';
     if (s) {
       sub = s.artist || '';
-      if (round1(s.bpm) !== round1(state.bpm)) sub = (sub ? sub + ' · ' : '') + 'original: ' + fmt(s.bpm) + ' BPM';
+      if (roundBpm(s.bpm) !== roundBpm(state.bpm)) sub = (sub ? sub + ' · ' : '') + 'original: ' + fmt(s.bpm) + ' BPM';
     }
     $('now-sub').textContent = sub;
 
@@ -429,11 +429,13 @@
   function renderAll() { renderMetro(); renderLibrary(); renderPlaylists(); }
 
   function showTab(name) {
+    if (run.tab === 'detect' && name !== 'detect' && window.BpmDetector) window.BpmDetector.onLeave();
     run.tab = name;
-    ['metro', 'library', 'playlists'].forEach(function (t) {
+    ['metro', 'library', 'playlists', 'detect'].forEach(function (t) {
       var v = $('view-' + t);
       if (t === name) v.classList.add('active'); else v.classList.remove('active');
     });
+    $('app').classList.toggle('detecting', name === 'detect');
     var btns = document.querySelectorAll('.nav-btn');
     for (var i = 0; i < btns.length; i++) {
       if (btns[i].getAttribute('data-tab') === name) btns[i].classList.add('active');
@@ -474,7 +476,7 @@
   }
   function bpmModal() {
     openModal('<h3>Escribir tempo</h3><label>BPM (' + MIN_BPM + '–' + MAX_BPM + ')' +
-      '<input id="f-bpm" type="number" inputmode="decimal" step="0.1" value="' + esc(fmt(state.bpm)) + '"></label>' +
+      '<input id="f-bpm" type="number" inputmode="numeric" step="1" value="' + esc(fmt(state.bpm)) + '"></label>' +
       '<div id="f-err" class="err"></div><div class="modal-actions">' +
       '<button class="btn" data-m="cancel">Cancelar</button>' +
       '<button class="btn primary" data-m="ok">Aplicar</button></div>');
@@ -498,7 +500,7 @@
     openModal('<h3>' + (song ? 'Editar canción' : 'Nueva canción') + '</h3>' +
       '<label>Título<input id="f-title" type="text" maxlength="80" value="' + esc(s.title || '') + '"></label>' +
       '<label>Artista (opcional)<input id="f-artist" type="text" maxlength="80" value="' + esc(s.artist || '') + '"></label>' +
-      '<label>Tempo (BPM)<input id="f-bpm" type="number" inputmode="decimal" step="0.1" value="' + esc(fmt(bpm)) + '"></label>' +
+      '<label>Tempo (BPM)<input id="f-bpm" type="number" inputmode="numeric" step="1" value="' + esc(fmt(bpm)) + '"></label>' +
       '<label>Pulsos por compás<select id="f-beats">' + opts + '</select></label>' +
       '<label>Notas (opcional)<textarea id="f-notes" rows="2" maxlength="500">' + esc(s.notes || '') + '</textarea></label>' +
       '<div id="f-err" class="err"></div><div class="modal-actions">' +
@@ -514,7 +516,7 @@
         var data = {
           title: title,
           artist: $('f-artist').value.trim(),
-          bpm: round1(v),
+          bpm: roundBpm(v),
           beats: parseInt($('f-beats').value, 10) || 4,
           notes: $('f-notes').value.trim()
         };
@@ -696,6 +698,8 @@
 
     switch (act) {
       case 'toggle-play': togglePlay(); break;
+      case 'open-detect': if (window.BpmDetector) window.BpmDetector.open(); break;
+      case 'detect-close': if (window.BpmDetector) window.BpmDetector.close(); break;
       case 'edit-bpm': bpmModal(); break;
       case 'save-tempo':
         var cur = run.current ? songById(run.current) : null;
@@ -738,6 +742,7 @@
   /* botón "atrás" de Android (si el plugin App está disponible) */
   function onBack() {
     if (isModalOpen()) { closeModal(); return; }
+    if (run.tab === 'detect') { if (window.BpmDetector) window.BpmDetector.close(); return; }
     if (run.tab === 'playlists' && run.plOpen) { run.plOpen = null; renderPlaylists(); return; }
     if (run.tab !== 'metro') { showTab('metro'); return; }
     try { window.Capacitor.Plugins.App.exitApp(); } catch (e) {}
@@ -747,6 +752,13 @@
       window.Capacitor.Plugins.App.addListener('backButton', onBack);
     }
   } catch (e) {}
+
+  window.SetlistTempo = {
+    setBpm: setBpm,
+    showTab: showTab,
+    toast: toast,
+    tempoName: tempoName
+  };
 
   /* ================= arranque ================= */
   buildTicks();
