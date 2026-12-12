@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0e1014">
 <title>Setlist Tempo</title>
 <link rel="stylesheet" href="style.css">
@@ -23,7 +23,7 @@
       </div>
 
       <div class="now">
-        <div id="now-title" class="now-title">Tempo libre</div>
+        <div id="now-title" class="now-title" tabindex="-1">Tempo libre</div>
         <div id="now-sub" class="now-sub"></div>
       </div>
 
@@ -113,26 +113,32 @@
     </section>
 
     <!-- ============ PLAYLISTS ============ -->
-    <section id="view-playlists" class="view">
+    <section id="view-playlists" class="view" aria-label="Playlists">
       <div id="pl-index">
         <div class="view-head">
-          <h2>Playlists</h2>
-          <button class="btn small primary" data-action="new-playlist">+ Nueva</button>
+          <h2 id="pl-index-title" tabindex="-1">Playlists</h2>
+          <button id="pl-new" class="btn small primary" data-action="new-playlist">+ Nueva</button>
         </div>
         <div id="pl-list" class="list"></div>
       </div>
       <div id="pl-detail" class="hidden">
-        <div class="view-head">
-          <button class="btn small" data-action="pl-back">&#8249; Playlists</button>
-          <button class="btn small" data-action="pl-menu">&#8943;</button>
+        <div class="view-head pl-top">
+          <button class="btn small" data-action="pl-back"><span aria-hidden="true">&#8249;</span> Playlists</button>
+          <button class="btn small pl-icon-button" data-action="pl-menu" aria-label="Opciones de playlist" aria-haspopup="dialog"><span aria-hidden="true">&#8943;</span></button>
         </div>
-        <h2 id="pl-title" class="pl-title"></h2>
+        <h2 id="pl-title" class="pl-title" tabindex="-1"></h2>
         <div id="pl-meta" class="pl-meta"></div>
-        <div class="pl-actions">
-          <button class="btn primary" data-action="pl-play">&#9654; Reproducir</button>
-          <button class="btn" data-action="pl-add-songs">+ Canciones</button>
+        <div id="pl-actions" class="pl-actions">
+          <button class="btn primary" data-action="pl-play">Abrir en metrónomo</button>
+          <button class="btn" data-action="pl-add-songs">Agregar canciones</button>
         </div>
-        <div id="pl-songs" class="list"></div>
+        <div id="pl-song-head" class="view-head pl-song-head">
+          <h3 id="pl-song-title">Canciones</h3>
+          <button id="pl-edit" class="btn small" data-action="pl-edit">Editar</button>
+        </div>
+        <p id="pl-edit-help" class="pl-edit-help hidden">Cambia el orden con las flechas o arrastrando desde el asa.</p>
+        <div id="pl-empty"></div>
+        <ol id="pl-songs" class="list" role="list" aria-labelledby="pl-song-title"></ol>
       </div>
     </section>
 
@@ -268,6 +274,9 @@
 </section>
 
   </main>
+  <div id="pl-undo" class="hidden">
+    <div class="pl-undo-card"><span>Canción retirada</span><button class="btn small" data-action="pl-undo">Deshacer</button></div>
+  </div>
 
   <nav id="nav">
     <button class="nav-btn active" data-tab="metro"><span class="nav-ic">&#9201;</span><span>Metr&oacute;nomo</span></button>
@@ -276,9 +285,11 @@
   </nav>
 </div>
 
-<div id="modal" class="modal hidden"><div id="modal-card" class="modal-card"></div></div>
-<div id="toast" class="toast"></div>
+<div id="modal" class="modal hidden"><div id="modal-card" class="modal-card" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<div id="toast" class="toast" role="status"></div>
+<div id="pl-status" class="sr-only" role="status"></div>
 
+<script src="playlist-drag.js"></script>
 <script src="app.js"></script>
 <script src="bpm/analysis.js"></script>
 <script src="bpm/youtube-url.js"></script>

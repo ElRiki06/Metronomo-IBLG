@@ -73,7 +73,7 @@
     return st;
   }
   function pruneMissing(st) {
-    var ids = {};
+    var ids = Object.create(null);
     st.songs.forEach(function (s) { ids[s.id] = true; });
     st.playlists.forEach(function (p) {
       p.songIds = p.songIds.filter(function (id) { return ids[id]; });
@@ -100,6 +100,7 @@ var persistedBpm = state.bpm;
 
   /* estado de ejecución (no se guarda) */
   var run = { tab: 'metro', plOpen: null, current: null, list: null, search: '', sort: 'title', catalogBpm: false };
+  var playlistView = { editing: false, indexScroll: 0, detailScroll: Object.create(null), undo: Object.create(null), fromLibrary: false };
 
   /* ================= toast ================= */
   var toastTimer = null;
@@ -298,6 +299,7 @@ persistedBpm = state.bpm;
 run.catalogBpm = false;
     state.beats = s.beats || 4;
     run.current = id;
+    playlistView.detached = null;
     beatIdx = beatIdx % state.beats;
     renderBeats();
     renderMetro();
@@ -307,6 +309,7 @@ run.catalogBpm = false;
     if (!run.list) return;
     var pl = plById(run.list.id);
     if (!pl) { run.list = null; return; }
+    if (run.current && pl.songIds[run.list.index] === run.current) return;
     var i = run.current ? pl.songIds.indexOf(run.current) : -1;
     if (i < 0) run.list = null; else run.list.index = i;
   }
@@ -317,6 +320,7 @@ run.catalogBpm = false;
     run.list = { id: plId, index: index };
     loadSong(pl.songIds[index]);
     showTab('metro');
+    focusWithoutScroll($('now-title'));
   }
   function stepList(delta) {
     if (!run.list) return;
@@ -330,10 +334,17 @@ run.catalogBpm = false;
   function deleteSong(id) {
     state.songs = state.songs.filter(function (s) { return s.id !== id; });
     pruneMissing(state);
+    Object.keys(playlistView.undo).forEach(function (playlistId) {
+      var history = playlistView.undo[playlistId];
+      history.items = history.items.filter(function (entry) { return entry.id !== id; });
+      if (!history.items.length) discardPlaylistUndo(playlistId);
+    });
+    if (playlistView.detached && playlistView.detached.entry.id === id) playlistView.detached = null;
     if (run.current === id) run.current = null;
     syncListIndex();
     save();
     renderAll();
+    focusLibrarySong();
   }
 
   /* ================= render ================= */
@@ -411,52 +422,249 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     }
     $('song-list').innerHTML = h;
   }
+  function focusLibrarySong(id) {
+    var buttons = $('song-list').querySelectorAll('[data-action="song-menu"]');
+    for (var i = 0; i < buttons.length; i++) {
+      if (buttons[i].getAttribute('data-id') === id) {
+        focusWithoutScroll(buttons[i]);
+        return;
+      }
+    }
+    focusWithoutScroll($('view-library').querySelector('[data-action="add-song"]'));
+  }
+  var musicIcon = '<span class="pl-music-icon" aria-hidden="true">&#9835;</span>';
+  var chevron = '<span class="pl-chevron" aria-hidden="true">&#8250;</span>';
+
+  function songCount(count) { return count + (count === 1 ? ' canción' : ' canciones'); }
+
+  function playlistMeta(songs) {
+    if (!songs.length) return songCount(0);
+    var low = MAX_BPM, high = MIN_BPM;
+    songs.forEach(function (song) {
+      low = Math.min(low, song.bpm);
+      high = Math.max(high, song.bpm);
+    });
+    return songCount(songs.length) + ' · ' + fmt(low) + (low === high ? '' : '–' + fmt(high)) + ' BPM';
+  }
+
+  function playlistEmpty(title, description, action, label) {
+    return '<div class="pl-empty">' + musicIcon + '<h3>' + title + '</h3><p>' + description +
+      '</p><button class="btn primary" data-action="' + action + '">' + label + '</button></div>';
+  }
+
+  function editControl(action, index, label, icon, disabled) {
+    return '<button class="btn pl-icon-button" data-action="pl-' + action + '" data-index="' + index +
+      '" aria-label="' + esc(label) + '"' + (disabled ? ' disabled' : '') +
+      '><span aria-hidden="true">' + icon + '</span></button>';
+  }
+
+  function playlistSong(song, index, total, loaded) {
+    var content = '<span class="pl-position">' + (index + 1) + '</span>' +
+      '<span class="pl-row-copy"><span class="row-title">' + esc(song.title) + '</span>' +
+      (song.artist ? '<span class="row-sub">' + esc(song.artist) + '</span>' : '') +
+      '<span class="row-sub">' + song.beats + (song.beats === 1 ? ' pulso' : ' pulsos') + '</span>' +
+      (loaded ? '<span class="pl-loaded">Cargada en el metrónomo</span>' : '') + '</span>' +
+      '<span class="bpm-badge">' + fmt(song.bpm) + ' <small>BPM</small></span>';
+    if (!playlistView.editing) {
+      return '<li><button class="row pl-song-row' + (loaded ? ' playing' : '') +
+        '" data-action="pl-play-from" data-index="' + index + '"' + (loaded ? ' aria-current="true"' : '') +
+        '>' + content + chevron + '</button></li>';
+    }
+    return '<li class="row pl-edit-row' + (loaded ? ' playing' : '') + '" data-position="' + index + '">' +
+      '<div class="pl-song-row">' + content + '</div><div class="pl-edit-controls">' +
+      '<span class="pl-drag-handle" aria-hidden="true">&#8942;&#8942;</span>' +
+      editControl('up', index, 'Subir ' + song.title, '&#8593;', index === 0) +
+      editControl('down', index, 'Bajar ' + song.title, '&#8595;', index === total - 1) +
+      editControl('remove', index, 'Quitar ' + song.title, '&#10005;') + '</div></li>';
+  }
+
   function renderPlaylists() {
-    var open = run.plOpen ? plById(run.plOpen) : null;
-    if (!open) run.plOpen = null;
+    cancelPlaylistDrag();
+    var open = plById(run.plOpen);
     $('pl-index').classList.toggle('hidden', !!open);
     $('pl-detail').classList.toggle('hidden', !open);
-    var h = '';
+    renderPlaylistUndo();
+    var songs = Object.create(null);
+    state.songs.forEach(function (song) { songs[song.id] = song; });
+    function roster(p) { return p.songIds.map(function (id) { return songs[id]; }); }
     if (!open) {
-      if (!state.playlists.length) {
-        h = '<div class="empty">Aún no tienes playlists.<br>Crea una para armar tu repertorio o setlist.</div>';
-      } else {
-        state.playlists.forEach(function (p) {
-          h += '<div class="row" data-action="open-playlist" data-id="' + esc(p.id) + '">' +
-            '<div class="row-main"><div class="row-title">' + esc(p.name) + '</div>' +
-            '<div class="row-sub">' + p.songIds.length + (p.songIds.length === 1 ? ' canción' : ' canciones') + '</div></div>' +
-            '<div class="row-num">&#8250;</div></div>';
-        });
-      }
-      $('pl-list').innerHTML = h;
+      $('pl-new').classList.toggle('hidden', !state.playlists.length);
+      $('pl-list').innerHTML = state.playlists.length ? state.playlists.map(function (p) {
+        return '<button class="row pl-card" data-action="open-playlist" data-id="' + esc(p.id) + '">' +
+          musicIcon + '<span class="pl-row-copy"><span class="row-title">' + esc(p.name) +
+          '</span><span class="row-sub">' + playlistMeta(roster(p)) + '</span></span>' + chevron + '</button>';
+      }).join('') : playlistEmpty('Tu primer repertorio',
+        'Organiza las canciones de tu próximo ensayo o presentación.', 'new-playlist', 'Crear playlist');
       return;
     }
+
+    var ordered = roster(open), empty = !ordered.length;
     $('pl-title').textContent = open.name;
-    $('pl-meta').textContent = open.songIds.length + (open.songIds.length === 1 ? ' canción' : ' canciones');
-    if (!open.songIds.length) {
-      h = '<div class="empty">Playlist vacía.<br>Toca <b>+ Canciones</b> para agregar desde tu biblioteca.</div>';
+    $('pl-meta').textContent = playlistMeta(ordered);
+    $('pl-actions').classList.toggle('hidden', empty);
+    $('pl-song-head').classList.toggle('hidden', empty);
+    if (empty) playlistView.editing = false;
+    $('pl-edit').textContent = playlistView.editing ? 'Listo' : 'Editar';
+    $('pl-edit-help').classList.toggle('hidden', !playlistView.editing);
+    var hasLibrary = !!state.songs.length;
+    $('pl-empty').innerHTML = empty ? playlistEmpty('Agrega tu primera canción',
+      hasLibrary ? 'Elige canciones de tu biblioteca para armar el repertorio.' : 'Guarda una canción en Biblioteca y vuelve aquí para agregarla.',
+      hasLibrary ? 'pl-add-songs' : 'pl-library', hasLibrary ? 'Agregar canciones' : 'Ir a Biblioteca') : '';
+    var loadedIndex = run.list && run.list.id === open.id ? run.list.index : open.songIds.indexOf(run.current);
+    $('pl-songs').innerHTML = ordered.map(function (song, index) {
+      return playlistSong(song, index, ordered.length, index === loadedIndex);
+    }).join('');
+  }
+
+  function rememberPlaylistScroll() {
+    if (run.plOpen === null) playlistView.indexScroll = $('main').scrollTop;
+    else playlistView.detailScroll[run.plOpen] = $('main').scrollTop;
+  }
+
+  function restorePlaylistScroll() {
+    $('main').scrollTop = run.plOpen === null ? playlistView.indexScroll : (playlistView.detailScroll[run.plOpen] || 0);
+  }
+
+  function focusWithoutScroll(el) {
+    if (!el) return;
+    var top = $('main').scrollTop;
+    el.focus({ preventScroll: true });
+    $('main').scrollTop = top;
+  }
+
+  function openPlaylist(id) {
+    cancelPlaylistDrag();
+    var previous = run.plOpen;
+    if (previous === null) rememberPlaylistScroll();
+    run.plOpen = id;
+    playlistView.editing = false;
+    renderPlaylists();
+    restorePlaylistScroll();
+    if (id !== null) {
+      focusWithoutScroll($('pl-title'));
+      return;
     }
-    open.songIds.forEach(function (id, i) {
-      var s = songById(id);
-      if (!s) return;
-      var on = run.list && run.list.id === open.id && run.list.index === i;
-      h += '<div class="row' + (on ? ' playing' : '') + '">' +
-        '<div class="row-num">' + (i + 1) + '</div>' +
-        '<div class="row-main" data-action="pl-play-from" data-index="' + i + '">' +
-          '<div class="row-title">' + esc(s.title) + '</div>' +
-          '<div class="row-sub">' + esc(s.artist || '') + '</div></div>' +
-        '<div class="bpm-badge">' + fmt(s.bpm) + '</div>' +
-        '<div class="mini">' +
-          '<button data-action="pl-up" data-index="' + i + '" aria-label="Subir">&#8593;</button>' +
-          '<button data-action="pl-down" data-index="' + i + '" aria-label="Bajar">&#8595;</button>' +
-          '<button data-action="pl-remove" data-index="' + i + '" aria-label="Quitar">&#10005;</button>' +
-        '</div></div>';
-    });
-    $('pl-songs').innerHTML = h;
+    var cards = $('pl-list').querySelectorAll('[data-id]');
+    var focus = $('pl-index-title');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-id') === previous) { focus = cards[i]; break; }
+    }
+    focusWithoutScroll(focus);
+  }
+
+  function backToPlaylistIndex() {
+    rememberPlaylistScroll();
+    openPlaylist(null);
+  }
+
+  function refreshPlaylist(pl, focusIndex, action) {
+    var top = $('main').scrollTop;
+    syncListIndex();
+    save();
+    renderMetro();
+    renderPlaylists();
+    $('main').scrollTop = top;
+    if (!action) return;
+    var row = $('pl-songs').children[focusIndex];
+    var target = row && (row.querySelector('[data-action="' + action + '"]:enabled') ||
+      row.querySelector('button:enabled'));
+    focusWithoutScroll(target || $('pl-empty').querySelector('button') || $('pl-edit'));
+  }
+
+  function announcePlaylist(message) { $('pl-status').textContent = message; }
+
+  var cancelPlaylistDrag = window.createPlaylistDrag($('pl-songs'), $('main'), function (from, to) {
+    var pl = plById(run.plOpen);
+    if (pl && playlistView.editing) movePlaylistSong(pl, from, to);
+  });
+
+  function movePlaylistSong(pl, from, to, action) {
+    var ids = pl.songIds;
+    if (from === to || !ids[from] || to < 0 || to >= ids.length) return;
+    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    if (run.list && run.list.id === pl.id) {
+      var active = run.list.index;
+      if (active === from) run.list.index = to;
+      else if (from < active && active <= to) run.list.index--;
+      else if (to <= active && active < from) run.list.index++;
+    }
+    refreshPlaylist(pl, to, action);
+    announcePlaylist(songById(ids[to]).title + ', posición ' + (to + 1) + ' de ' + ids.length);
+  }
+
+  function renderPlaylistUndo() {
+    var history = run.plOpen === null ? null : playlistView.undo[run.plOpen];
+    $('pl-undo').classList.toggle('hidden', !(run.tab === 'playlists' && history && history.items.length));
+  }
+
+  function discardPlaylistUndo(id) {
+    var history = playlistView.undo[id];
+    if (history) {
+      clearTimeout(history.timer);
+      delete playlistView.undo[id];
+    }
+    if (playlistView.detached && playlistView.detached.playlist === id) playlistView.detached = null;
+  }
+
+  function removePlaylistSong(pl, index) {
+    var ids = pl.songIds, id = ids[index];
+    if (!id) return;
+    var entry = { id: id, index: index, previous: ids[index - 1], next: ids[index + 1],
+      remaining: ids.filter(function (songId) { return songId === id; }).length - 1 };
+    var history = playlistView.undo[pl.id];
+    if (!history) history = playlistView.undo[pl.id] = { items: [] };
+    history.items.push(entry);
+    clearTimeout(history.timer);
+    history.timer = setTimeout(function () {
+      if (run.plOpen === pl.id && $('pl-undo').contains(document.activeElement)) {
+        focusWithoutScroll(pl.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
+      }
+      discardPlaylistUndo(pl.id);
+      renderPlaylistUndo();
+    }, 15000);
+    ids.splice(index, 1);
+    if (run.list && run.list.id === pl.id) {
+      if (run.list.index > index) run.list.index--;
+      if (run.current === id && ids.indexOf(id) < 0) playlistView.detached = { playlist: pl.id, entry: entry };
+    }
+    refreshPlaylist(pl, Math.min(index, ids.length - 1), 'pl-remove');
+    announcePlaylist('Canción retirada: ' + songById(id).title + '. Deshacer disponible.');
+  }
+
+  function undoPlaylistRemoval(pl) {
+    var history = playlistView.undo[pl.id];
+    if (!history) return;
+    var entry = history.items.pop(), song = songById(entry.id), ids = pl.songIds;
+    var detached = playlistView.detached;
+    var canRestore = detached && detached.entry === entry && run.current === entry.id && !run.list;
+    if (detached && detached.entry === entry) playlistView.detached = null;
+    if (!history.items.length) discardPlaylistUndo(pl.id);
+    if (!song || ids.filter(function (id) { return id === entry.id; }).length > entry.remaining) {
+      renderPlaylistUndo();
+      if (!history.items.length) focusWithoutScroll(pl.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
+      announcePlaylist(song ? 'La canción ya está en la playlist.' : 'La canción ya no está en tu biblioteca.');
+      return;
+    }
+    var index = ids.indexOf(entry.next);
+    if (index < 0 || index !== ids.lastIndexOf(entry.next)) {
+      var previous = ids.indexOf(entry.previous);
+      index = previous >= 0 && previous === ids.lastIndexOf(entry.previous) ? previous + 1 : Math.min(entry.index, ids.length);
+    }
+    ids.splice(index, 0, entry.id);
+    if (canRestore) run.list = { id: pl.id, index: index };
+    else if (run.list && run.list.id === pl.id && run.list.index >= index) run.list.index++;
+    refreshPlaylist(pl, index, history.items.length ? null : (playlistView.editing ? 'pl-remove' : 'pl-play-from'));
+    announcePlaylist(song.title + ' restaurada en la posición ' + (index + 1));
   }
   function renderAll() { renderMetro(); renderLibrary(); renderPlaylists(); }
 
   function showTab(name) {
+    if (run.tab === 'playlists' && name === 'playlists') return;
+    if (run.tab === 'playlists') {
+      cancelPlaylistDrag();
+      rememberPlaylistScroll();
+    }
+    if (run.tab === 'library' && name !== 'library') playlistView.fromLibrary = false;
     if (run.tab === 'detect' && name !== 'detect' && window.BpmDetector) window.BpmDetector.onLeave();
     run.tab = name;
     ['metro', 'library', 'playlists', 'detect'].forEach(function (t) {
@@ -466,33 +674,120 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     $('app').classList.toggle('detecting', name === 'detect');
     var btns = document.querySelectorAll('.nav-btn');
     for (var i = 0; i < btns.length; i++) {
-      if (btns[i].getAttribute('data-tab') === name) btns[i].classList.add('active');
-      else btns[i].classList.remove('active');
+      var selected = btns[i].getAttribute('data-tab') === name;
+      btns[i].classList.toggle('active', selected);
+      if (selected) btns[i].setAttribute('aria-current', 'page');
+      else btns[i].removeAttribute('aria-current');
     }
     if (name === 'library') renderLibrary();
-    if (name === 'playlists') renderPlaylists();
-    $('main').scrollTop = 0;
+    if (name === 'playlists') {
+      renderPlaylists();
+      restorePlaylistScroll();
+    } else {
+      renderPlaylistUndo();
+      $('main').scrollTop = 0;
+    }
   }
 
   /* ================= modales ================= */
-  var modalApi = {};
-  function openModal(html) { $('modal-card').innerHTML = html; $('modal').classList.remove('hidden'); }
-  function closeModal() { $('modal').classList.add('hidden'); $('modal-card').innerHTML = ''; modalApi = {}; }
+  var modalApi = {}, modalTrigger = null, modalScroll = 0;
+  function openModal(html, options) {
+    cancelPlaylistDrag();
+    if (!isModalOpen()) {
+      modalTrigger = options && options.trigger ? options.trigger : document.activeElement;
+      modalScroll = $('main').scrollTop;
+    }
+    var card = $('modal-card');
+    card.classList.toggle('pl-dialog', run.tab === 'playlists');
+    card.classList.toggle('pl-picker', !!(options && options.picker));
+    card.innerHTML = html;
+    card.removeAttribute('aria-label');
+    card.removeAttribute('aria-labelledby');
+    card.removeAttribute('aria-describedby');
+    var heading = card.querySelector('h3');
+    if (heading) {
+      heading.id = 'modal-title';
+      heading.tabIndex = -1;
+      card.setAttribute('aria-labelledby', heading.id);
+    } else card.setAttribute('aria-label', 'Confirmar acción');
+    if ($('modal-question')) card.setAttribute('aria-describedby', 'modal-question');
+    $('modal').classList.remove('hidden');
+    sizePickerForKeyboard();
+    var initial = options && options.focus ? card.querySelector(options.focus) : null;
+    (initial || heading || card).focus();
+    $('app').setAttribute('aria-hidden', 'true');
+    $('app').setAttribute('inert', '');
+  }
+  function closeModal() {
+    if (!isModalOpen()) return;
+    $('app').removeAttribute('inert');
+    $('app').removeAttribute('aria-hidden');
+    $('modal').classList.add('hidden');
+    $('modal-card').innerHTML = '';
+    modalApi = {};
+    if (modalTrigger && document.contains(modalTrigger)) focusWithoutScroll(modalTrigger);
+    $('main').scrollTop = modalScroll;
+    modalTrigger = null;
+  }
   function isModalOpen() { return !$('modal').classList.contains('hidden'); }
   function setErr(msg) { var e = $('f-err'); if (e) e.textContent = msg; }
 
+  function sizePickerForKeyboard() {
+    var modal = $('modal'), viewport = window.visualViewport;
+    if (viewport && isModalOpen() && $('modal-card').classList.contains('pl-picker') && viewport.scale === 1) {
+      modal.style.top = viewport.offsetTop + 'px';
+      modal.style.height = viewport.height + 'px';
+      modal.style.bottom = 'auto';
+    } else {
+      modal.style.top = modal.style.height = modal.style.bottom = '';
+    }
+  }
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', sizePickerForKeyboard);
+    window.visualViewport.addEventListener('scroll', sizePickerForKeyboard);
+  }
+  document.addEventListener('focusin', function (e) {
+    if (isModalOpen() && !$('modal-card').contains(e.target)) $('modal-card').focus();
+  });
+  document.addEventListener('keydown', function (e) {
+    if (!isModalOpen()) {
+      if (e.key === 'Escape' && cancelPlaylistDrag()) e.preventDefault();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeModal();
+    } else if (e.key === 'Enter' && e.target.id === 'f-text' && modalApi.ok) {
+      e.preventDefault();
+      modalApi.ok();
+    } else if (e.key === 'Tab') {
+      var card = $('modal-card');
+      var items = card.querySelectorAll('button:enabled, input:enabled, select:enabled, textarea:enabled');
+      if (!items.length) { e.preventDefault(); return; }
+      var first = items[0], last = items[items.length - 1], active = document.activeElement;
+      if (e.shiftKey && (active === first || active === card || active.id === 'modal-title')) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  });
+
   function confirmModal(msg, okLabel, yes) {
-    openModal('<p>' + esc(msg) + '</p><div class="modal-actions">' +
+    openModal('<h3>Confirmar eliminación</h3><p id="modal-question">' + esc(msg) + '</p><div class="modal-actions">' +
       '<button class="btn" data-m="cancel">Cancelar</button>' +
-      '<button class="btn danger" data-m="yes">' + esc(okLabel) + '</button></div>');
+      '<button class="btn danger" data-m="yes">' + esc(okLabel) + '</button></div>', { focus: '[data-m="cancel"]' });
     modalApi = { cancel: closeModal, yes: function () { closeModal(); yes(); } };
   }
-  function textModal(title, label, value, okLabel, cb) {
+  function textModal(title, label, value, okLabel, cb, options) {
     openModal('<h3>' + esc(title) + '</h3><label>' + esc(label) +
-      '<input id="f-text" type="text" maxlength="60" value="' + esc(value) + '"></label>' +
-      '<div id="f-err" class="err"></div><div class="modal-actions">' +
+      '<input id="f-text" type="text" maxlength="60" aria-describedby="f-err" value="' + esc(value) + '"></label>' +
+      '<div id="f-err" class="err" role="status"></div><div class="modal-actions">' +
       '<button class="btn" data-m="cancel">Cancelar</button>' +
-      '<button class="btn primary" data-m="ok">' + esc(okLabel) + '</button></div>');
+      '<button class="btn primary" data-m="ok">' + esc(okLabel) + '</button></div>',
+      { focus: '#f-text', trigger: options && options.trigger });
     modalApi = {
       cancel: closeModal,
       ok: function () {
@@ -502,12 +797,12 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       }
     };
   }
-  function bpmModal() {
+  function bpmModal(trigger) {
     openModal('<h3>Escribir tempo</h3><label>BPM (' + MIN_BPM + '–' + MAX_BPM + ')' +
       '<input id="f-bpm" type="number" inputmode="numeric" step="1" value="' + esc(fmt(state.bpm)) + '"></label>' +
       '<div id="f-err" class="err"></div><div class="modal-actions">' +
       '<button class="btn" data-m="cancel">Cancelar</button>' +
-      '<button class="btn primary" data-m="ok">Aplicar</button></div>');
+      '<button class="btn primary" data-m="ok">Aplicar</button></div>', { trigger: trigger });
     modalApi = {
       cancel: closeModal,
       ok: function () {
@@ -519,7 +814,7 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     setTimeout(function () { var f = $('f-bpm'); if (f) { f.focus(); f.select(); } }, 50);
   }
 
-  function songForm(song, defaults, fromMetro) {
+  function songForm(song, defaults, fromMetro, trigger) {
     var s = song || {}, d = defaults || {};
     var bpm = d.bpm !== undefined ? d.bpm : (s.bpm !== undefined ? s.bpm : state.bpm);
     var beats = d.beats !== undefined ? d.beats : (s.beats || 4);
@@ -533,7 +828,7 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       '<label>Notas (opcional)<textarea id="f-notes" rows="2" maxlength="500">' + esc(s.notes || '') + '</textarea></label>' +
       '<div id="f-err" class="err"></div><div class="modal-actions">' +
       '<button class="btn" data-m="cancel">Cancelar</button>' +
-      '<button class="btn primary" data-m="ok">Guardar</button></div>');
+      '<button class="btn primary" data-m="ok">Guardar</button></div>', { trigger: trigger });
     modalApi = {
       cancel: closeModal,
       ok: function () {
@@ -558,19 +853,20 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
         save();
         closeModal();
         renderAll();
+        if (song && !fromMetro) focusLibrarySong(song.id);
         toast('Guardado');
       }
     };
   }
 
-  function songMenu(id) {
+  function songMenu(id, trigger) {
     var s = songById(id);
     if (!s) return;
     openModal('<h3>' + esc(s.title) + '</h3><div class="menu">' +
       '<button class="btn" data-m="edit">Editar</button>' +
       '<button class="btn" data-m="addpl">Agregar a playlist</button>' +
       '<button class="btn danger" data-m="del">Eliminar</button></div>' +
-      '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>');
+      '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>', { trigger: trigger });
     modalApi = {
       cancel: closeModal,
       edit: function () { songForm(s); },
@@ -581,14 +877,19 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     };
   }
 
-  function newPlaylist(cb) {
+  function createPlaylist(name, songIds) {
+    var id = uid();
+    while (plById(id)) id = uid();
+    var pl = { id: id, name: name, songIds: songIds.slice() };
+    state.playlists.push(pl);
+    save();
+    return pl;
+  }
+
+  function newPlaylist(cb, trigger) {
     textModal('Nueva playlist', 'Nombre', '', 'Crear', function (name) {
-      var p = { id: uid(), name: name, songIds: [] };
-      state.playlists.push(p);
-      save();
-      renderPlaylists();
-      if (cb) cb(p);
-    });
+      cb(createPlaylist(name, []));
+    }, { trigger: trigger });
   }
   function addToPlaylistModal(songId) {
     var h = '<h3>Agregar a playlist</h3><div class="menu">';
@@ -611,65 +912,133 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       newpl: function () { newPlaylist(function (p) { addTo(p); }); }
     };
   }
-  function pickSongsModal(pl) {
-    if (!state.songs.length) {
-      openModal('<p>Primero agrega canciones a tu biblioteca.</p><div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>');
-      modalApi = { cancel: closeModal };
-      return;
-    }
+  function searchable(text) {
+    var value = text.trim().toLowerCase();
+    return value.normalize ? value.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : value;
+  }
+
+  function pickSongsModal(pl, trigger) {
     var sorted = state.songs.slice().sort(function (a, b) { return a.title.toLowerCase().localeCompare(b.title.toLowerCase()); });
-    var h = '<h3>Canciones de la playlist</h3>';
-    sorted.forEach(function (s) {
-      h += '<label class="check"><input type="checkbox" data-id="' + esc(s.id) + '"' +
-        (pl.songIds.indexOf(s.id) >= 0 ? ' checked' : '') + '><span>' + esc(s.title) + '<small>' + fmt(s.bpm) + '</small></span></label>';
+    var already = Object.create(null), shown = Object.create(null);
+    pl.songIds.forEach(function (id) { already[id] = true; });
+    sorted = sorted.filter(function (song) {
+      if (shown[song.id]) return false;
+      shown[song.id] = true;
+      return true;
     });
-    h += '<div class="modal-actions"><button class="btn" data-m="cancel">Cancelar</button>' +
-      '<button class="btn primary" data-m="ok">Listo</button></div>';
-    openModal(h);
+    openModal('<h3>Agregar canciones</h3><label class="pl-search-label">Buscar por título o artista' +
+      '<input id="pl-picker-search" type="search" autocomplete="off" placeholder="Ej. Luz de domingo"></label>' +
+      '<div id="pl-picker-list" class="pl-picker-list">' + sorted.map(function (song) {
+        return '<label class="check pl-check"><input type="checkbox" data-id="' + esc(song.id) + '"' +
+          (already[song.id] ? ' checked disabled' : '') + '><span class="pl-row-copy"><span class="row-title">' +
+          esc(song.title) + '</span>' + (song.artist ? '<span class="row-sub">' + esc(song.artist) + '</span>' : '') +
+          (already[song.id] ? '<span class="row-sub">Ya está en la playlist</span>' : '') +
+          '</span><span class="bpm-badge">' + fmt(song.bpm) + ' <small>BPM</small></span></label>';
+      }).join('') + '<p id="pl-picker-empty" class="empty hidden">Sin coincidencias</p></div>' +
+      '<p id="pl-picker-results" class="sr-only" role="status"></p>' +
+      '<div class="pl-picker-footer"><p id="pl-picker-count" role="status"></p>' +
+      '<div class="modal-actions"><button class="btn" data-m="cancel">Cancelar</button>' +
+      '<button id="pl-picker-add" class="btn primary" data-m="ok" disabled></button></div></div>',
+      { picker: true, trigger: trigger });
+    var list = $('pl-picker-list');
+    var rows = list.querySelectorAll('.pl-check');
+    var terms = sorted.map(function (song) { return [searchable(song.title), searchable(song.artist)]; });
+    $('pl-picker-search').addEventListener('input', function () {
+      var query = searchable(this.value), matches = 0;
+      for (var i = 0; i < rows.length; i++) {
+        var visible = terms[i][0].indexOf(query) >= 0 || terms[i][1].indexOf(query) >= 0;
+        rows[i].classList.toggle('hidden', !visible);
+        if (visible) matches++;
+      }
+      list.scrollTop = 0;
+      $('pl-picker-empty').classList.toggle('hidden', matches > 0);
+      $('pl-picker-results').textContent = matches ? songCount(matches) + (matches === 1 ? ' encontrada' : ' encontradas') : 'No hay coincidencias';
+    });
+    function updateCount() {
+      var count = list.querySelectorAll('input:checked:enabled').length;
+      $('pl-picker-count').textContent = songCount(count) + (count === 1 ? ' seleccionada' : ' seleccionadas');
+      $('pl-picker-add').textContent = 'Agregar ' + songCount(count);
+      $('pl-picker-add').disabled = count === 0;
+    }
+    updateCount();
+    list.addEventListener('change', updateCount);
     modalApi = {
       cancel: closeModal,
       ok: function () {
-        var boxes = $('modal-card').querySelectorAll('input[type=checkbox]'), chosen = {};
-        for (var i = 0; i < boxes.length; i++) if (boxes[i].checked) chosen[boxes[i].getAttribute('data-id')] = true;
-        var keep = pl.songIds.filter(function (id) { return chosen[id]; });
-        sorted.forEach(function (s) { if (chosen[s.id] && keep.indexOf(s.id) < 0) keep.push(s.id); });
-        pl.songIds = keep;
-        syncListIndex();
-        save();
+        if (plById(pl.id) !== pl) { closeModal(); return; }
+        var boxes = list.querySelectorAll('input:checked:enabled'), added = 0;
+        var wasEmpty = !pl.songIds.length;
+        for (var i = 0; i < boxes.length; i++) {
+          var id = boxes[i].getAttribute('data-id');
+          if (songById(id) && pl.songIds.indexOf(id) < 0) { pl.songIds.push(id); added++; }
+        }
+        if (!added) return;
         closeModal();
-        renderAll();
+        refreshPlaylist(pl);
+        if (wasEmpty) focusWithoutScroll($('pl-actions').querySelector('[data-action="pl-add-songs"]'));
+        announcePlaylist(songCount(added) + (added === 1 ? ' agregada' : ' agregadas'));
       }
     };
   }
-  function playlistMenu(pl) {
+
+  function playlistNameAvailable(name) {
+    return !state.playlists.some(function (pl) { return pl.name.toLowerCase() === name.toLowerCase(); });
+  }
+
+  function copyPlaylistName(name) {
+    var count = 1, suggestion;
+    do {
+      var suffix = count === 1 ? ' (copia)' : ' (copia ' + count + ')';
+      suggestion = name.slice(0, 60 - suffix.length).trim() + suffix;
+      count++;
+    } while (!playlistNameAvailable(suggestion));
+    return suggestion;
+  }
+
+  function playlistMenu(pl, trigger) {
     openModal('<h3>' + esc(pl.name) + '</h3><div class="menu">' +
       '<button class="btn" data-m="rename">Renombrar</button>' +
+      '<button class="btn" data-m="duplicate">Duplicar playlist</button>' +
       '<button class="btn danger" data-m="del">Eliminar playlist</button></div>' +
-      '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>');
+      '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>', { trigger: trigger });
     modalApi = {
       cancel: closeModal,
       rename: function () {
-        textModal('Renombrar playlist', 'Nombre', pl.name, 'Guardar', function (name) { pl.name = name; save(); renderAll(); });
+        textModal('Renombrar playlist', 'Nombre', pl.name, 'Guardar', function (name) {
+          pl.name = name;
+          refreshPlaylist(pl);
+          announcePlaylist('Playlist renombrada');
+        });
+      },
+      duplicate: function () {
+        textModal('Duplicar playlist', 'Nombre', copyPlaylistName(pl.name), 'Duplicar', function (name) {
+          rememberPlaylistScroll();
+          openPlaylist(createPlaylist(name, pl.songIds).id);
+          announcePlaylist('Playlist duplicada');
+        });
       },
       del: function () {
         confirmModal('¿Eliminar la playlist "' + pl.name + '"? Las canciones siguen en tu biblioteca.', 'Eliminar', function () {
           state.playlists = state.playlists.filter(function (p) { return p.id !== pl.id; });
-          if (run.list && run.list.id === pl.id) run.list = null;
-          run.plOpen = null;
+          discardPlaylistUndo(pl.id);
+          delete playlistView.detailScroll[pl.id];
+          syncListIndex();
           save();
-          renderAll();
+          renderMetro();
+          openPlaylist(null);
+          announcePlaylist('Playlist eliminada');
         });
       }
     };
   }
-  function backupModal() {
+  function backupModal(trigger) {
     var json = JSON.stringify({ app: 'setlist-tempo', version: 1, songs: state.songs, playlists: state.playlists });
     openModal('<h3>Respaldo</h3>' +
       '<p class="hint">Copia este texto y guárdalo (notas, correo, chat). Para restaurar o pasar tus datos a otro teléfono, pégalo aquí y toca Importar: se agregan las canciones y playlists que falten.</p>' +
       '<textarea id="f-backup" rows="7">' + esc(json) + '</textarea><div id="f-err" class="err"></div>' +
       '<div class="modal-actions"><button class="btn" data-m="copy">Copiar</button>' +
       '<button class="btn primary" data-m="import">Importar</button></div>' +
-      '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>');
+      '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>', { trigger: trigger });
     function fallbackCopy() {
       try { var ta = $('f-backup'); ta.select(); document.execCommand('copy'); toast('Copiado'); }
       catch (e) { toast('Selecciona el texto y cópialo'); }
@@ -708,10 +1077,11 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     var modal = $('modal');
     if (e.target === modal) { closeModal(); return; }
     var el = e.target.closest ? e.target.closest('[data-m],[data-tab],[data-step],[data-action]') : null;
-    if (!el) return;
+    if (!el || el.disabled) return;
 
     var m = el.getAttribute('data-m');
     if (m) { if (modalApi[m]) modalApi[m](el); return; }
+    if (isModalOpen()) return;
 
     var tab = el.getAttribute('data-tab');
     if (tab) { showTab(tab); return; }
@@ -728,38 +1098,47 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       case 'toggle-play': togglePlay(); break;
       case 'open-detect': if (window.BpmDetector) window.BpmDetector.open(); break;
       case 'detect-close': if (window.BpmDetector) window.BpmDetector.close(); break;
-      case 'edit-bpm': bpmModal(); break;
+      case 'edit-bpm': bpmModal(el); break;
       case 'save-tempo':
 if (run.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en la biblioteca.'); break; }
         var cur = run.current ? songById(run.current) : null;
-        songForm(cur, { bpm: state.bpm, beats: state.beats }, true);
+        songForm(cur, { bpm: state.bpm, beats: state.beats }, true, el);
         break;
       case 'prev-song': stepList(-1); break;
       case 'next-song': stepList(1); break;
-      case 'add-song': songForm(null, { bpm: 100, beats: 4 }); break;
-      case 'backup': backupModal(); break;
+      case 'add-song': songForm(null, { bpm: 100, beats: 4 }, false, el); break;
+      case 'backup': backupModal(el); break;
       case 'load-song': run.list = null; loadSong(id); showTab('metro'); break;
-      case 'song-menu': songMenu(id); break;
-      case 'new-playlist': newPlaylist(function (p) { run.plOpen = p.id; renderPlaylists(); }); break;
-      case 'open-playlist': run.plOpen = id; renderPlaylists(); $('main').scrollTop = 0; break;
-      case 'pl-back': run.plOpen = null; renderPlaylists(); break;
-      case 'pl-menu': if (open) playlistMenu(open); break;
+      case 'song-menu': songMenu(id, el); break;
+      case 'new-playlist': newPlaylist(function (p) { openPlaylist(p.id); }, el); break;
+      case 'open-playlist': if (plById(id)) openPlaylist(id); break;
+      case 'pl-back': backToPlaylistIndex(); break;
+      case 'pl-menu': if (open) playlistMenu(open, el); break;
       case 'pl-play': if (open) playFromList(open.id, 0); break;
-      case 'pl-add-songs': if (open) pickSongsModal(open); break;
-      case 'pl-play-from': if (open) playFromList(open.id, idx); break;
-      case 'pl-up':
-      case 'pl-down':
+      case 'pl-library':
+        playlistView.fromLibrary = true;
+        showTab('library');
+        focusWithoutScroll(document.querySelector('#view-library [data-action="add-song"]'));
+        break;
+      case 'pl-add-songs': if (open) pickSongsModal(open, el); break;
+      case 'pl-play-from': if (open && !playlistView.editing) playFromList(open.id, idx); break;
+      case 'pl-edit':
         if (open) {
-          var j = act === 'pl-up' ? idx - 1 : idx + 1;
-          if (j >= 0 && j < open.songIds.length) {
-            var t = open.songIds[idx]; open.songIds[idx] = open.songIds[j]; open.songIds[j] = t;
-            syncListIndex(); save(); renderAll();
-          }
+          var top = $('main').scrollTop;
+          playlistView.editing = !playlistView.editing;
+          renderPlaylists();
+          $('main').scrollTop = top;
+          announcePlaylist(playlistView.editing ? 'Modo de edición de canciones' : 'Edición finalizada');
         }
         break;
-      case 'pl-remove':
-        if (open) { open.songIds.splice(idx, 1); syncListIndex(); save(); renderAll(); }
+      case 'pl-up':
+      case 'pl-down':
+        if (open && playlistView.editing) movePlaylistSong(open, idx, idx + (act === 'pl-up' ? -1 : 1), act);
         break;
+      case 'pl-remove':
+        if (open && playlistView.editing) removePlaylistSong(open, idx);
+        break;
+      case 'pl-undo': if (open) undoPlaylistRemoval(open); break;
     }
   });
 
@@ -771,8 +1150,10 @@ if (run.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en l
   /* botón "atrás" de Android (si el plugin App está disponible) */
   function onBack() {
     if (isModalOpen()) { closeModal(); return; }
+    if (cancelPlaylistDrag()) return;
     if (run.tab === 'detect') { if (window.BpmDetector) window.BpmDetector.close(); return; }
-    if (run.tab === 'playlists' && run.plOpen) { run.plOpen = null; renderPlaylists(); return; }
+    if (run.tab === 'playlists' && run.plOpen) { backToPlaylistIndex(); return; }
+    if (run.tab === 'library' && playlistView.fromLibrary) { showTab('playlists'); return; }
     if (run.tab !== 'metro') { showTab('metro'); return; }
     try { window.Capacitor.Plugins.App.exitApp(); } catch (e) {}
   }
