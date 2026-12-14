@@ -1,0 +1,320 @@
+diff --git a/www/ui/motion.js b/www/ui/motion.js
+index ab2cecc..061cc0a 100644
+--- a/www/ui/motion.js
++++ b/www/ui/motion.js
+@@ -238,6 +238,10 @@
+       cleanups: [],
+       done: false
+     };
++    var controller = {
++      cancel: function (reason) { return complete(job, 'cancelled', reason || 'cancelled', true); },
++      finished: finished
++    };
+     jobs[scope] = job;
+ 
+     if (job.key === 'stage' || job.key === 'detail') {
+@@ -251,30 +255,30 @@
+       if (typeof options.commit === 'function') options.commit();
+     } catch (error) {
+       complete(job, 'failed', 'commit', false);
+-      return { cancel: function () { return false; }, finished: finished };
++      return controller;
+     }
+ 
+     job.nodes = asNodes(options.nodes);
+     if (!enabled(options.key)) {
+       complete(job, 'skipped', 'disabled', true);
+-      return { cancel: function () { return false; }, finished: finished };
++      return controller;
+     }
+     if (root.document && root.document.hidden) {
+       complete(job, 'skipped', 'hidden', true);
+-      return { cancel: function () { return false; }, finished: finished };
++      return controller;
+     }
+     if (!job.nodes.length) {
+       complete(job, 'skipped', 'no-nodes', true);
+-      return { cancel: function () { return false; }, finished: finished };
++      return controller;
+     }
+     if (job.nodes.some(function (node) { return !isAttached(node); })) {
+       complete(job, 'skipped', 'detached', true);
+-      return { cancel: function () { return false; }, finished: finished };
++      return controller;
+     }
+     var time = duration(options.key, options.variant || options.direction);
+     if (!time || typeof options.animate !== 'function') {
+       complete(job, 'skipped', !time ? 'zero-duration' : 'no-engine', true);
+-      return { cancel: function () { return false; }, finished: finished };
++      return controller;
+     }
+ 
+     Object.keys(jobs).forEach(function (otherScope) {
+@@ -299,7 +303,7 @@
+       returned = options.animate(context);
+     } catch (error) {
+       if (active(job)) complete(job, 'skipped', 'animation-error', true);
+-      return { cancel: function (reason) { return cancel(scope, reason); }, finished: finished };
++      return controller;
+     }
+     if (typeof returned === 'function') {
+       if (active(job)) job.cleanups.push(returned);
+@@ -318,7 +322,7 @@
+     if (active(job) && nodesNow.some(function (node) { return !isAttached(node); })) {
+       cancel(scope, 'detached');
+     }
+-    return { cancel: function (reason) { return cancel(scope, reason); }, finished: finished };
++    return controller;
+   }
+ 
+   function styleValue(node, property) {
+@@ -340,8 +344,13 @@
+     } catch (error) {}
+   }
+ 
++  function writeOwnedStyle(node, property, value) {
++    writeStyle(node, property, value);
++    return styleValue(node, property);
++  }
++
+   function restoreStyle(node, property, original, priority, ownedValue) {
+-    if (styleValue(node, property) !== ownedValue) return;
++    if (styleValue(node, property) !== ownedValue || stylePriority(node, property)) return;
+     try {
+       if (!node.style) return;
+       if (original) {
+@@ -368,9 +377,7 @@
+ 
+   function flip(options) {
+     options = options || {};
+-    var before = appearanceRows(options.rows);
+     var beforeById = Object.create(null);
+-    before.forEach(function (entry) { beforeById[entry.id] = entry.rect; });
+     var frame = null;
+     var timer = null;
+     var changes = [];
+@@ -379,7 +386,12 @@
+       scope: options.scope || 'flip',
+       key: 'reorder',
+       nodes: function () { return typeof options.resolveRows === 'function' ? options.resolveRows() : options.rows; },
+-      commit: options.commit,
++      commit: function () {
++        if (enabled('reorder') && !(root.document && root.document.hidden)) {
++          appearanceRows(options.rows).forEach(function (entry) { beforeById[entry.id] = entry.rect; });
++        }
++        if (typeof options.commit === 'function') options.commit();
++      },
+       settle: options.settle,
+       animate: function (context) {
+         var after = appearanceRows(typeof options.resolveRows === 'function' ? options.resolveRows() : options.rows);
+@@ -391,7 +403,8 @@
+           if (!isFinite(dx) || !isFinite(dy) || (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5)) return;
+           var baseTransform = styleValue(entry.node, 'transform');
+           var baseTransition = styleValue(entry.node, 'transition');
+-          var transform = 'translate(' + dx + 'px, ' + dy + 'px)' + (baseTransform ? ' ' + baseTransform : '');
++          var transform = 'translate(' + dx + 'px, ' + dy + 'px)';
++          if (baseTransform && baseTransform !== 'none') transform += ' ' + baseTransform;
+           changes.push({
+             node: entry.node,
+             transform: baseTransform,
+@@ -407,16 +420,16 @@
+           return function () {};
+         }
+         changes.forEach(function (change) {
+-          writeStyle(change.node, 'transition', 'none');
+-          writeStyle(change.node, 'transform', change.inverseTransform);
+-          try { void change.node.offsetWidth; } catch (error) {}
++          change.ownedTransition = writeOwnedStyle(change.node, 'transition', 'none');
++          change.ownedTransform = writeOwnedStyle(change.node, 'transform', change.inverseTransform);
+         });
++        try { void changes[0].node.offsetWidth; } catch (error) {}
+         function begin() {
+           frame = null;
+           if (!context.isCurrent()) return;
+           changes.forEach(function (change) {
+-            writeStyle(change.node, 'transition', change.activeTransition);
+-            writeStyle(change.node, 'transform', change.transform);
++            change.ownedTransition = writeOwnedStyle(change.node, 'transition', change.activeTransition);
++            change.ownedTransform = writeOwnedStyle(change.node, 'transform', change.transform);
+           });
+           timer = root.setTimeout(context.done, context.duration + 60);
+         }
+@@ -430,14 +443,8 @@
+           }
+           if (timer !== null) { root.clearTimeout(timer); timer = null; }
+           changes.forEach(function (change) {
+-            var transform = styleValue(change.node, 'transform');
+-            var transition = styleValue(change.node, 'transition');
+-            if (transform === change.transform || transform === change.inverseTransform) {
+-              restoreStyle(change.node, 'transform', change.transform, change.transformPriority, transform);
+-            }
+-            if (transition === change.activeTransition || transition === 'none') {
+-              restoreStyle(change.node, 'transition', change.transition, change.transitionPriority, transition);
+-            }
++            restoreStyle(change.node, 'transform', change.transform, change.transformPriority, change.ownedTransform);
++            restoreStyle(change.node, 'transition', change.transition, change.transitionPriority, change.ownedTransition);
+           });
+         };
+       }
+@@ -464,7 +471,7 @@
+       systemReduced = !!mediaQuery.matches;
+       mediaListener = onMediaChange;
+       if (mediaQuery.addEventListener) mediaQuery.addEventListener('change', mediaListener);
+-      if (mediaQuery.addListener) mediaQuery.addListener(mediaListener);
++      else if (mediaQuery.addListener) mediaQuery.addListener(mediaListener);
+     } catch (error) { mediaQuery = null; }
+   }
+ 
+@@ -484,7 +491,7 @@
+     preferenceSource = null;
+     if (mediaQuery && mediaListener) {
+       if (mediaQuery.removeEventListener) mediaQuery.removeEventListener('change', mediaListener);
+-      if (mediaQuery.removeListener) mediaQuery.removeListener(mediaListener);
++      else if (mediaQuery.removeListener) mediaQuery.removeListener(mediaListener);
+     }
+     if (root.document && root.document.removeEventListener) root.document.removeEventListener('visibilitychange', onVisibility);
+     if (root.removeEventListener) {
+diff --git a/www/app.js b/www/app.js
+index faa81b6..b71d3b1 100644
+--- a/www/app.js
++++ b/www/app.js
+@@ -299,8 +299,9 @@ function setBeats(n) {
+   document.addEventListener('mouseup', dragEnd);
+   wheel.addEventListener('wheel', function (e) {
+     e.preventDefault();
+-    setBpm(state.bpm + (e.deltaY < 0 ? 1 : -1));
+-    feedbackDial(state.bpm);
++    var before = state.bpm;
++    setBpm(before + (e.deltaY < 0 ? 1 : -1));
++    if (state.bpm !== before) feedbackDial(state.bpm);
+   }, { passive: false });
+ 
+   var tapBtn = $('btn-tap');
+diff --git a/tests/1-4.test.js b/tests/1-4.test.js
+index 2f0d707..8e1f41b 100644
+--- a/tests/1-4.test.js
++++ b/tests/1-4.test.js
+@@ -547,6 +547,40 @@ test('Capacitor registra Haptics solo cuando está disponible y no combina plugi
+   feedback.dispose();
+ });
+ 
++test('el controlador de un trabajo reemplazado no puede cancelar a su sucesor', async () => {
++  const env = environment();
++  env.load('ui/motion.js');
++  const motion = env.window.SetlistMotion;
++  const options = { scope: 'same', key: 'screens', nodes: [fakeNode('row')], animate() {} };
++  const first = motion.run(options);
++  const second = motion.run(options);
++  assert.equal(first.cancel(), false);
++  assert.equal(second.cancel('explicit'), true);
++  assert.equal((await first.finished).reason, 'replaced');
++  assert.equal((await second.finished).reason, 'explicit');
++  motion.dispose();
++});
++
++test('el coordinador registra y retira una sola API de reducción de movimiento', () => {
++  const env = environment();
++  const calls = [];
++  env.window.matchMedia = () => {
++    calls.push('query');
++    return {
++      matches: false,
++      addEventListener() { calls.push('modern add'); },
++      removeEventListener() { calls.push('modern remove'); },
++      addListener() { calls.push('legacy add'); },
++      removeListener() { calls.push('legacy remove'); }
++    };
++  };
++  env.load('ui/motion.js');
++  const motion = env.window.SetlistMotion;
++  assert.equal(motion.enabled('screens'), true);
++  motion.dispose();
++  assert.deepEqual(calls, ['query', 'modern add', 'query', 'modern remove']);
++});
++
+ test('Anime.js local coincide con el tag oficial 3.2.2 y no forma parte del arranque', () => {
+   const candidate = join(__dirname, '../www/vendor/anime/anime-3.2.2.min.js');
+   const license = join(__dirname, '../www/licenses/anime-3.2.2-LICENSE.md');
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+index 553af4a..f3306f0 100644
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -833,3 +833,78 @@ test('el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms', as
+     assert.ok(result.impacts[index].at - result.impacts[index - 1].at >= 80, 'los impactos deben distar al menos 80 ms');
+   }
+ });
++
++test('la rueda no emite hápticos al intentar sobrepasar 30 o 300 BPM', async t => {
++  const { page } = await openApp(t);
++  const result = await page.evaluate(async () => {
++    const impacts = [];
++    SetlistFeedback.setAdapter({ impact: (style, kind, bpm) => impacts.push(bpm) });
++    const wheel = document.getElementById('wheel');
++    for (const [bpm, deltaY] of [[30, 1], [300, -1]]) {
++      SetlistTempo.setBpm(bpm);
++      wheel.dispatchEvent(new WheelEvent('wheel', { cancelable: true, deltaY }));
++      await new Promise(resolve => setTimeout(resolve, 85));
++    }
++    return { impacts, bpm: document.getElementById('bpm-val').textContent };
++  });
++  assert.deepEqual(result, { impacts: [], bpm: '300' });
++});
++
++test('FLIP reemplaza antes de medir y restaura estilos CSSOM al cancelar antes y después de rAF', async t => {
++  const { page } = await openApp(t);
++  const result = await page.evaluate(async () => {
++    SetlistMotion.refresh({ motion: { profile: 'full' } });
++    const host = document.createElement('div');
++    host.style.cssText = 'position:fixed;left:0;top:0';
++    document.body.append(host);
++    const rows = ['a', 'b'].map((id, index) => {
++      const row = document.createElement('div');
++      row.dataset.flipId = id;
++      row.style.cssText = 'position:absolute;width:20px;height:20px;left:' + index * 50.125 + 'px';
++      row.style.setProperty('transform', index ? 'rotate(2deg)' : 'none', 'important');
++      row.style.setProperty('transition', 'opacity 80ms linear', 'important');
++      host.append(row);
++      return row;
++    });
++    const snapshot = () => rows.map(row => ['transform', 'transition'].map(name =>
++      [row.style.getPropertyValue(name), row.style.getPropertyPriority(name)]));
++    const original = snapshot(), order = [];
++    const offsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth').get;
++    for (const row of rows) {
++      const rect = row.getBoundingClientRect.bind(row);
++      row.getBoundingClientRect = () => { order.push('rect'); return rect(); };
++      Object.defineProperty(row, 'offsetWidth', { get() {
++        order.push('flush');
++        return offsetWidth.call(row);
++      } });
++    }
++    const flip = left => SetlistMotion.flip({
++      scope: 'real-flip', rows, commit() { rows.forEach((row, i) => { row.style.left = left + i * 50.125 + 'px'; }); }
++    });
++    const first = flip(25.125);
++    const firstOrder = order.splice(0);
++    const duringFirst = snapshot();
++    const second = flip(75.375);
++    const duringSecond = snapshot();
++    const staleCancel = first.cancel();
++    second.cancel();
++    const beforeFrame = snapshot();
++    const third = flip(100.125);
++    await new Promise(resolve => requestAnimationFrame(resolve));
++    const duringFrame = snapshot();
++    third.cancel();
++    return {
++      firstOrder, original, duringFirst, duringSecond, staleCancel, beforeFrame, duringFrame, afterFrame: snapshot(),
++      reasons: await Promise.all([first, second, third].map(job => job.finished.then(result => result.reason)))
++    };
++  });
++  t.diagnostic(JSON.stringify(result));
++  assert.deepEqual(result.firstOrder, ['rect', 'rect', 'rect', 'rect', 'flush']);
++  assert.match(result.duringFirst[0][0][0], /^translate\(-25\.125px/);
++  assert.match(result.duringSecond[0][0][0], /^translate\(-50\.25px/);
++  assert.equal(result.staleCancel, false);
++  assert.deepEqual(result.beforeFrame, result.original);
++  assert.match(result.duringFrame[0][1][0], /transform/);
++  assert.deepEqual(result.afterFrame, result.original);
++  assert.deepEqual(result.reasons, ['replaced', 'cancelled', 'cancelled']);
++});

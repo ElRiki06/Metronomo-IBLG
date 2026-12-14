@@ -1,0 +1,48 @@
+{
+  "app": "setlist-tempo",
+  "version": 1,
+  "songs": [
+    {
+      "id": "__proto__",
+      "title": "<b>Nombre</b> & \"texto\"",
+      "artist": "Grupo sintético",
+      "bpm": 96,
+      "beats": 4,
+      "notes": "Uno\nDos",
+      "created": 123
+    },
+    {
+      "id": "constructor",
+      "title": "<b>Nombre</b> & \"texto\"",
+      "artist": "",
+      "bpm": 132,
+      "beats": 3,
+      "notes": "",
+      "created": 456
+    }
+  ],
+  "playlists": [
+    {
+      "id": "toString",
+      "name": "Ensayo sintético",
+      "songIds": [
+        "__proto__",
+        "constructor",
+        "__proto__"
+      ]
+    },
+    {
+      "id": "otra",
+      "name": "Ensayo sintético",
+      "songIds": [
+        "constructor",
+        "__proto__",
+        "constructor"
+      ],
+      "appearance": {
+        "color": "#1A2B3C",
+        "icon": "mic"
+      }
+    }
+  ]
+}

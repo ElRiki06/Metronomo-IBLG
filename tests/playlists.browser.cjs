@@ -9,7 +9,7 @@ const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const playwright = require(process.env.SETLIST_PLAYWRIGHT || 'playwright');
 const root = path.resolve(__dirname, '../www');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
+const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
 const sample = [
   { id: 'luz', title: 'Luz de domingo', artist: 'Los Ríos', bpm: 96, beats: 4 },
   { id: 'ruta', title: 'Ruta al sur', artist: 'Mar de Fondo', bpm: 132, beats: 3 },
@@ -39,10 +39,14 @@ after(async () => { await browser?.close(); if (server?.listening) await new Pro
 
 async function session(t, data = options, contextOptions = {}, setup) {
   const viewport = { width: 390, height: 844 };
-  const context = await browser.newContext({ ...playwright.devices['iPhone 14'], viewport, screen: viewport, ...contextOptions });
+  const context = await browser.newContext({
+    ...playwright.devices['iPhone 14'], viewport, screen: viewport, ...contextOptions, serviceWorkers: 'block'
+  });
   t.after(() => context.close());
+  await context.route('**/*', route =>
+    new URL(route.request().url()).origin === url ? route.continue() : route.abort());
   await context.addInitScript(({ key, data }) => {
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+    if (data !== null && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
   }, { key, data });
   if (setup) await context.addInitScript(setup);
   const page = await context.newPage();
@@ -192,7 +196,7 @@ test('los modales de BPM, canción y respaldo recuperan el control que los abri�
 });
 
 test('índice y detalle vacíos ofrecen una acción única y regreso desde Biblioteca', async t => {
-  const page = await session(t, {});
+  const page = await session(t, null);
   assert.equal(await page.getByRole('heading', { name: 'Tu primer repertorio' }).count(), 1);
   assert.equal(await button(page, '+ Nueva').count(), 0);
   await capture(page, '01-indice-vacio');
@@ -362,6 +366,8 @@ test('importar un respaldo aditivo conserva el detalle, el scroll, Deshacer y la
     playlists: [{ ...rehearsal, songIds: ['luz'] }]
   }));
   await button(page, 'Importar').click();
+  assert.match(await page.locator('#f-err').textContent(), /Conflictos de ID: 2/);
+  await button(page, 'Confirmar importación').click();
   assert.equal(await focused(button(page, 'Respaldo')), true);
   await tab(page, 'playlists');
   assert.equal(await scroll(page), 500);
@@ -465,7 +471,7 @@ test('Deshacer valida que la canción y la playlist todavía existen', async t =
 });
 
 test('un respaldo v1 conserva su forma, orden y texto literal al importar y exportar', async t => {
-  const page = await session(t, {});
+  const page = await session(t, null);
   const title = '<b>Nombre</b> & "comillas"';
   const song = { ...sample[0], id: '__proto__', title, created: 123 };
   const list = { id: 'prueba', name: '<b>Repertorio</b>', songIds: ['__proto__', 'ruta', 'luz'] };
@@ -474,6 +480,8 @@ test('un respaldo v1 conserva su forma, orden y texto literal al importar y expo
   await button(page, 'Respaldo').click();
   await page.locator('#f-backup').fill(JSON.stringify(backup));
   await button(page, 'Importar').click();
+  assert.match(await page.locator('#f-err').textContent(), /Referencias ausentes: 1/);
+  await button(page, 'Confirmar importación').click();
   await tab(page, 'playlists');
   await page.getByRole('button', { name: /^<b>Repertorio<\/b>/ }).click();
   assert.deepEqual(await page.locator('#pl-songs .row-title').allTextContents(), [title, 'Ruta al sur']);

@@ -1,0 +1,871 @@
+[
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 568,
+      "scrollWidth": 320,
+      "clientWidth": 320
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 510,
+      "scrollWidth": 320,
+      "clientWidth": 320
+    },
+    ".view.active": {
+      "x": 16,
+      "y": 14,
+      "width": 288,
+      "height": 662.34,
+      "scrollWidth": 288,
+      "clientWidth": 288
+    },
+    ".now": {
+      "x": 16,
+      "y": 14,
+      "width": 288,
+      "height": 48,
+      "scrollWidth": 288,
+      "clientWidth": 288
+    },
+    ".wheel-wrap": {
+      "x": 67.2,
+      "y": 68,
+      "width": 185.59,
+      "height": 185.59,
+      "scrollWidth": 186,
+      "clientWidth": 186
+    },
+    ".step-row": {
+      "x": 16,
+      "y": 261.59,
+      "width": 288,
+      "height": 42,
+      "scrollWidth": 288,
+      "clientWidth": 288
+    },
+    ".beats": {
+      "x": 16,
+      "y": 313.59,
+      "width": 288,
+      "height": 22,
+      "scrollWidth": 288,
+      "clientWidth": 288
+    },
+    ".main-actions": {
+      "x": 16,
+      "y": 392.59,
+      "width": 288,
+      "height": 78,
+      "scrollWidth": 288,
+      "clientWidth": 288
+    },
+    "#nav": {
+      "x": 0,
+      "y": 510,
+      "width": 320,
+      "height": 58,
+      "scrollWidth": 320,
+      "clientWidth": 320
+    },
+    "viewport": {
+      "width": 320,
+      "height": 568
+    },
+    "documentScrollWidth": 320
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 740,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 682,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    ".view.active": {
+      "x": 16,
+      "y": 14,
+      "width": 328,
+      "height": 757.14,
+      "scrollWidth": 328,
+      "clientWidth": 328
+    },
+    ".now": {
+      "x": 16,
+      "y": 14,
+      "width": 328,
+      "height": 48,
+      "scrollWidth": 328,
+      "clientWidth": 328
+    },
+    ".wheel-wrap": {
+      "x": 46.8,
+      "y": 68,
+      "width": 266.39,
+      "height": 266.39,
+      "scrollWidth": 266,
+      "clientWidth": 266
+    },
+    ".step-row": {
+      "x": 16,
+      "y": 342.39,
+      "width": 328,
+      "height": 42,
+      "scrollWidth": 328,
+      "clientWidth": 328
+    },
+    ".beats": {
+      "x": 16,
+      "y": 394.39,
+      "width": 328,
+      "height": 22,
+      "scrollWidth": 328,
+      "clientWidth": 328
+    },
+    ".main-actions": {
+      "x": 16,
+      "y": 473.39,
+      "width": 328,
+      "height": 92,
+      "scrollWidth": 328,
+      "clientWidth": 328
+    },
+    "#nav": {
+      "x": 0,
+      "y": 682,
+      "width": 360,
+      "height": 58,
+      "scrollWidth": 360,
+      "clientWidth": 360
+    },
+    "viewport": {
+      "width": 360,
+      "height": 740
+    },
+    "documentScrollWidth": 360
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 786,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    ".view.active": {
+      "x": 16,
+      "y": 14,
+      "width": 358,
+      "height": 765.59,
+      "scrollWidth": 358,
+      "clientWidth": 358
+    },
+    ".now": {
+      "x": 16,
+      "y": 14,
+      "width": 358,
+      "height": 48,
+      "scrollWidth": 358,
+      "clientWidth": 358
+    },
+    ".wheel-wrap": {
+      "x": 50.7,
+      "y": 68,
+      "width": 288.59,
+      "height": 288.59,
+      "scrollWidth": 289,
+      "clientWidth": 289
+    },
+    ".step-row": {
+      "x": 16,
+      "y": 364.59,
+      "width": 358,
+      "height": 42,
+      "scrollWidth": 358,
+      "clientWidth": 358
+    },
+    ".beats": {
+      "x": 16,
+      "y": 416.59,
+      "width": 358,
+      "height": 22,
+      "scrollWidth": 358,
+      "clientWidth": 358
+    },
+    ".main-actions": {
+      "x": 16,
+      "y": 495.59,
+      "width": 358,
+      "height": 92,
+      "scrollWidth": 358,
+      "clientWidth": 358
+    },
+    "#nav": {
+      "x": 0,
+      "y": 786,
+      "width": 390,
+      "height": 58,
+      "scrollWidth": 390,
+      "clientWidth": 390
+    },
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "documentScrollWidth": 390
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 568,
+      "height": 320,
+      "scrollWidth": 568,
+      "clientWidth": 568
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 568,
+      "height": 262,
+      "scrollWidth": 568,
+      "clientWidth": 568
+    },
+    ".view.active": {
+      "x": 24,
+      "y": 14,
+      "width": 520,
+      "height": 693,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 24,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 169,
+      "y": 68,
+      "width": 230,
+      "height": 230,
+      "scrollWidth": 230,
+      "clientWidth": 230
+    },
+    ".step-row": {
+      "x": 24,
+      "y": 306,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 24,
+      "y": 358,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 24,
+      "y": 437,
+      "width": 520,
+      "height": 78,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 262,
+      "width": 568,
+      "height": 58,
+      "scrollWidth": 568,
+      "clientWidth": 568
+    },
+    "viewport": {
+      "width": 568,
+      "height": 320
+    },
+    "documentScrollWidth": 568
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 599,
+      "height": 900,
+      "scrollWidth": 599,
+      "clientWidth": 599
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 599,
+      "height": 842,
+      "scrollWidth": 599,
+      "clientWidth": 599
+    },
+    ".view.active": {
+      "x": 39.5,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 39.5,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 149.5,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 39.5,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 39.5,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 39.5,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 842,
+      "width": 599,
+      "height": 58,
+      "scrollWidth": 599,
+      "clientWidth": 599
+    },
+    "viewport": {
+      "width": 599,
+      "height": 900
+    },
+    "documentScrollWidth": 599
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 600,
+      "height": 900,
+      "scrollWidth": 600,
+      "clientWidth": 600
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 600,
+      "height": 842,
+      "scrollWidth": 600,
+      "clientWidth": 600
+    },
+    ".view.active": {
+      "x": 40,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 40,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 150,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 40,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 40,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 40,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 842,
+      "width": 600,
+      "height": 58,
+      "scrollWidth": 600,
+      "clientWidth": 600
+    },
+    "viewport": {
+      "width": 600,
+      "height": 900
+    },
+    "documentScrollWidth": 600
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 839,
+      "height": 900,
+      "scrollWidth": 839,
+      "clientWidth": 839
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 839,
+      "height": 842,
+      "scrollWidth": 839,
+      "clientWidth": 839
+    },
+    ".view.active": {
+      "x": 159.5,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 159.5,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 269.5,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 159.5,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 159.5,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 159.5,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 842,
+      "width": 839,
+      "height": 58,
+      "scrollWidth": 839,
+      "clientWidth": 839
+    },
+    "viewport": {
+      "width": 839,
+      "height": 900
+    },
+    "documentScrollWidth": 839
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 840,
+      "height": 900,
+      "scrollWidth": 840,
+      "clientWidth": 840
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 840,
+      "height": 842,
+      "scrollWidth": 840,
+      "clientWidth": 840
+    },
+    ".view.active": {
+      "x": 160,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 160,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 270,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 160,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 160,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 160,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 842,
+      "width": 840,
+      "height": 58,
+      "scrollWidth": 840,
+      "clientWidth": 840
+    },
+    "viewport": {
+      "width": 840,
+      "height": 900
+    },
+    "documentScrollWidth": 840
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 768,
+      "height": 1024,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 768,
+      "height": 966,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    ".view.active": {
+      "x": 124,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 124,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 234,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 124,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 124,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 124,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 966,
+      "width": 768,
+      "height": 58,
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "documentScrollWidth": 768
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 768,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 1024,
+      "height": 710,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    ".view.active": {
+      "x": 252,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 252,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 362,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 252,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 252,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 252,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 710,
+      "width": 1024,
+      "height": 58,
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "documentScrollWidth": 1024
+  },
+  {
+    "#app": {
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 900,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "#main": {
+      "x": 0,
+      "y": 0,
+      "width": 1440,
+      "height": 842,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    ".view.active": {
+      "x": 460,
+      "y": 14,
+      "width": 520,
+      "height": 777,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".now": {
+      "x": 460,
+      "y": 14,
+      "width": 520,
+      "height": 48,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".wheel-wrap": {
+      "x": 570,
+      "y": 68,
+      "width": 300,
+      "height": 300,
+      "scrollWidth": 300,
+      "clientWidth": 300
+    },
+    ".step-row": {
+      "x": 460,
+      "y": 376,
+      "width": 520,
+      "height": 42,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".beats": {
+      "x": 460,
+      "y": 428,
+      "width": 520,
+      "height": 22,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    ".main-actions": {
+      "x": 460,
+      "y": 507,
+      "width": 520,
+      "height": 92,
+      "scrollWidth": 520,
+      "clientWidth": 520
+    },
+    "#nav": {
+      "x": 0,
+      "y": 842,
+      "width": 1440,
+      "height": 58,
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "documentScrollWidth": 1440
+  }
+]

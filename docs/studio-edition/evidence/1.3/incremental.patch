@@ -1,0 +1,1453 @@
+diff --git a/www/core/data.js b/www/core/data.js
+new file mode 100644
+--- /dev/null
++++ b/www/core/data.js
+@@ -0,0 +1,225 @@
++(function (root) {
++  'use strict';
++
++  var KEY = 'setlisttempo.v1';
++  var MIN_BPM = 30, MAX_BPM = 300;
++  var DEFAULT_COLOR = '#50E3B2', DEFAULT_ICON = 'list-music';
++  var icons = [DEFAULT_ICON, 'drum', 'guitar', 'mic', 'music', 'piano', 'radio'];
++
++  function own(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
++  function record(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
++  function clamp(value, min, max) { return Math.min(max, Math.max(min, value)); }
++  function copy(value) { return JSON.parse(JSON.stringify(value)); }
++  function browserStorage() { return root.localStorage; }
++
++  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
++  function idTable(items) {
++    var ids = Object.create(null);
++    items.forEach(function (item) { ids[item.id] = item; });
++    return ids;
++  }
++  function nextId(ids) {
++    var base = uid(), id = base, suffix = 0;
++    while (own(ids, id)) id = base + '-' + (++suffix);
++    return id;
++  }
++  function literalId(value) {
++    if (typeof value === 'string' && value.length) return value;
++    return typeof value === 'number' && isFinite(value) && value !== 0 ? String(value) : null;
++  }
++  function text(value, limit) {
++    if (typeof value === 'string') return value.slice(0, limit);
++    if (typeof value === 'number' || typeof value === 'boolean') return String(value || '').slice(0, limit);
++    return '';
++  }
++  function bpm(value, fallback) {
++    var number = typeof value === 'number' || typeof value === 'string' ? parseFloat(value) : NaN;
++    return isFinite(number) ? clamp(Math.round(number), MIN_BPM, MAX_BPM) : fallback;
++  }
++  function beats(value) {
++    var number = typeof value === 'number' || typeof value === 'string' ? parseInt(value, 10) : NaN;
++    return clamp(number || 4, 1, 12);
++  }
++
++  function sanitizeSong(song) {
++    if (!record(song) || typeof song.title !== 'string' || !song.title.trim()) return null;
++    var tempo = bpm(song.bpm, null);
++    if (tempo === null) return null;
++    return {
++      id: literalId(song.id),
++      title: song.title.trim().slice(0, 80),
++      artist: text(song.artist, 80),
++      bpm: tempo,
++      beats: beats(song.beats),
++      notes: text(song.notes, 500),
++      created: typeof song.created === 'number' && isFinite(song.created) ? song.created : Date.now()
++    };
++  }
++
++  function appearance(value) {
++    if (!record(value)) return undefined;
++    var hex = typeof value.color === 'string' ? value.color.trim().toUpperCase() : '';
++    var color = /^#?[0-9A-F]{6}$/.test(hex) ? '#' + hex.replace(/^#/, '') : DEFAULT_COLOR;
++    var icon = icons.indexOf(value.icon) >= 0 ? value.icon : DEFAULT_ICON;
++    if (color !== DEFAULT_COLOR || icon !== DEFAULT_ICON) return { color: color, icon: icon };
++  }
++
++  function sanitizePlaylist(playlist) {
++    if (!record(playlist) || typeof playlist.name !== 'string' || !playlist.name.trim()) return null;
++    var result = {
++      id: literalId(playlist.id),
++      name: playlist.name.trim().slice(0, 60),
++      songIds: Array.isArray(playlist.songIds) ? playlist.songIds.map(literalId) : []
++    };
++    var visual = appearance(playlist.appearance);
++    if (visual) result.appearance = visual;
++    return result;
++  }
++
++  function normalizeEntities(input, existing, sanitize) {
++    var used = idTable(existing);
++    input.forEach(function (item) {
++      var id = record(item) && literalId(item.id);
++      if (id !== false && id !== null) used[id] = true;
++    });
++    return input.map(function (item) {
++      var entity = sanitize(item);
++      if (entity && entity.id === null) {
++        entity.id = nextId(used);
++        used[entity.id] = true;
++      }
++      return entity;
++    });
++  }
++
++  function pruneMissing(snapshot, available) {
++    var ids = available || idTable(snapshot.songs), pruned = 0;
++    snapshot.playlists.forEach(function (playlist) {
++      playlist.songIds = playlist.songIds.filter(function (id) {
++        if (id !== null && own(ids, id)) return true;
++        pruned++;
++        return false;
++      });
++    });
++    return pruned;
++  }
++
++  function validLists(value) {
++    return record(value) && (own(value, 'songs') || own(value, 'playlists')) &&
++      (!own(value, 'songs') || Array.isArray(value.songs)) &&
++      (!own(value, 'playlists') || Array.isArray(value.playlists));
++  }
++
++  function catalog(value) {
++    if (!validLists(value) || own(value, 'app') || (own(value, 'version') && value.version !== 1)) return null;
++    var songs = normalizeEntities(value.songs || [], [], sanitizeSong);
++    var playlists = normalizeEntities(value.playlists || [], [], sanitizePlaylist);
++    function unambiguous(items) {
++      return items.every(Boolean) && Object.keys(idTable(items)).length === items.length;
++    }
++    if (!unambiguous(songs) || !unambiguous(playlists)) return null;
++    var result = {
++      songs: songs, playlists: playlists,
++      bpm: bpm(value.bpm, 100), beats: beats(value.beats), sound: value.sound !== false
++    };
++    return { value: result, pruned: pruneMissing(result) };
++  }
++
++  function storageFailure(error) {
++    return error && (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED') ?
++      'quota' : 'unavailable';
++  }
++
++  // The raw baseline detects intervening edits even before a storage event arrives.
++  function createSlot(key, defaults, decode, getStorage) {
++    getStorage = getStorage || browserStorage;
++    var baseline;
++    function read() {
++      var raw;
++      try { raw = getStorage().getItem(key); }
++      catch (error) { baseline = { status: 'unavailable' }; return { status: 'unavailable', value: defaults() }; }
++      if (raw === null) {
++        baseline = { status: 'empty', raw: null };
++        return { status: 'empty', value: defaults() };
++      }
++      var parsed;
++      try { parsed = decode(JSON.parse(raw)); } catch (error) { parsed = null; }
++      baseline = { status: parsed ? 'ok' : 'invalid', raw: raw };
++      return parsed ? { status: 'ok', value: parsed.value, pruned: parsed.pruned } :
++        { status: 'invalid', value: defaults(), raw: raw };
++    }
++    function commit(next) {
++      if (!baseline || baseline.status === 'invalid' || baseline.status === 'unavailable') {
++        return { ok: false, reason: baseline ? baseline.status : 'unavailable' };
++      }
++      var raw, validated;
++      try {
++        validated = decode(next);
++        if (validated) raw = JSON.stringify(validated.value);
++      } catch (error) { return { ok: false, reason: 'invalid' }; }
++      if (raw === undefined || validated.pruned) return { ok: false, reason: 'invalid' };
++      try {
++        var storage = getStorage();
++        if (storage.getItem(key) !== baseline.raw) return { ok: false, reason: 'conflict' };
++        storage.setItem(key, raw);
++      } catch (error) { return { ok: false, reason: storageFailure(error) }; }
++      baseline = { status: 'ok', raw: raw };
++      return { ok: true, value: validated.value };
++    }
++    return { read: read, commit: commit };
++  }
++
++  function createRepository(getStorage) {
++    return createSlot(KEY, function () {
++      return { songs: [], playlists: [], bpm: 100, beats: 4, sound: true };
++    }, catalog, getStorage);
++  }
++
++  function exportBackup(value) {
++    return JSON.stringify({ app: 'setlist-tempo', version: 1, songs: value.songs, playlists: value.playlists });
++  }
++
++  function importPreview(raw, current) {
++    var input;
++    try { input = JSON.parse(raw); } catch (error) { return { reason: 'invalid' }; }
++    if (!record(input)) return { reason: 'invalid' };
++    if ((own(input, 'app') && input.app !== 'setlist-tempo') ||
++        (own(input, 'version') && input.version !== 1)) return { reason: 'unsupported' };
++    if (!validLists(input)) return { reason: 'invalid' };
++
++    var candidate = copy(current);
++    var result = { candidate: candidate, added: 0, addedSongs: 0, addedPlaylists: 0,
++      skipped: 0, invalid: 0, pruned: 0, conflicts: 0 };
++    function merge(target, incoming) {
++      var ids = idTable(target), added = 0;
++      incoming.forEach(function (item) {
++        if (!item) { result.invalid++; return; }
++        if (own(ids, item.id)) {
++          result.skipped++;
++          if (JSON.stringify(ids[item.id]) !== JSON.stringify(item)) result.conflicts++;
++          return;
++        }
++        ids[item.id] = item;
++        target.push(item);
++        added++;
++      });
++      return added;
++    }
++    result.addedSongs = merge(candidate.songs, normalizeEntities(input.songs || [], candidate.songs, sanitizeSong));
++    var lists = normalizeEntities(input.playlists || [], candidate.playlists, sanitizePlaylist);
++    var valid = lists.filter(Boolean);
++    // Compare lists as they will be stored after merging the songs.
++    result.pruned = pruneMissing({ playlists: valid }, idTable(candidate.songs));
++    result.addedPlaylists = merge(candidate.playlists, lists);
++    result.added = result.addedSongs + result.addedPlaylists;
++    if (!result.added && !result.skipped) return { reason: 'empty' };
++    return result;
++  }
++
++  root.SetlistData = {
++    key: KEY, createRepository: createRepository, createSlot: createSlot,
++    sanitizeSong: sanitizeSong, appearance: appearance, pruneMissing: pruneMissing,
++    nextId: function (items) { return nextId(idTable(items)); },
++    exportBackup: exportBackup, importPreview: importPreview, copy: copy
++  };
++})(window);
+diff --git a/www/core/preferences.js b/www/core/preferences.js
+new file mode 100644
+--- /dev/null
++++ b/www/core/preferences.js
+@@ -0,0 +1,115 @@
++(function (root) {
++  'use strict';
++
++  var KEY = 'setlisttempo.preferences.v1';
++  var data = root.SetlistData;
++  var choices = {
++    startTab: ['metro', 'library', 'playlists'],
++    click: ['classic', 'woodblock', 'digital', 'soft'],
++    songChange: ['continue', 'stop'],
++    screen: ['playing', 'off']
++  };
++  var booleans = ['background', 'haptics', 'glass', 'stageLock'];
++
++  function motionDefaults() {
++    return {
++      profile: 'light',
++      custom: {
++        screens: true, indicator: false, detail: true, stagger: false,
++        reorder: false, sheets: true, digits: false, micro: true,
++        visualizer: false, stage: true, logo: false
++      }
++    };
++  }
++  function defaults() {
++    return {
++      version: 1, startTab: 'metro', click: 'classic', volume: 100, accents: {},
++      songChange: 'continue', background: false, haptics: true,
++      motion: motionDefaults(), glass: false, stageLock: false, screen: 'playing'
++    };
++  }
++  function own(value, key) { return value && Object.prototype.hasOwnProperty.call(value, key); }
++  function field(value, key) { return own(value, key) ? value[key] : undefined; }
++
++  function decode(input, previous) {
++    if (!input || typeof input !== 'object' || Array.isArray(input) ||
++        (own(input, 'version') && input.version !== 1)) return null;
++    var value = previous ? data.copy(previous) : defaults();
++    Object.keys(choices).forEach(function (key) {
++      var choice = field(input, key);
++      if (choices[key].indexOf(choice) >= 0) value[key] = choice;
++    });
++    booleans.forEach(function (key) {
++      var flag = field(input, key);
++      if (typeof flag === 'boolean') value[key] = flag;
++    });
++    var volume = field(input, 'volume');
++    if (typeof volume === 'number' && isFinite(volume) && volume >= 0 && volume <= 100 && Math.floor(volume) === volume) {
++      value.volume = volume;
++    }
++    var accents = field(input, 'accents');
++    for (var beat = 1; beat <= 12; beat++) {
++      if (!own(accents, String(beat))) continue;
++      var pattern = accents[beat];
++      if (typeof pattern === 'string' && pattern.length === beat && /^[01]+$/.test(pattern)) {
++        value.accents[beat] = pattern;
++      } else {
++        delete value.accents[beat];
++      }
++    }
++    var motion = field(input, 'motion'), profile = field(motion, 'profile');
++    if (['light', 'full', 'reduced', 'custom'].indexOf(profile) >= 0) value.motion.profile = profile;
++    var custom = field(motion, 'custom');
++    Object.keys(value.motion.custom).forEach(function (key) {
++      var flag = field(custom, key);
++      if (typeof flag === 'boolean') value.motion.custom[key] = flag;
++    });
++    return { value: value };
++  }
++
++  function create(getStorage) {
++    var slot = data.createSlot(KEY, defaults, decode, getStorage);
++    var initial = slot.read(), value = initial.value;
++    var revision = 0, listeners = [], pending = false;
++    function publish(next) {
++      if (JSON.stringify(next) === JSON.stringify(value)) return;
++      value = next;
++      var currentRevision = ++revision;
++      listeners.slice().forEach(function (entry) { entry.notify(data.copy(next), currentRevision); });
++    }
++    function patch(delta) {
++      var proposed = decode(delta, value);
++      if (!proposed) return { ok: false, reason: 'invalid' };
++      if (!pending && initial.status !== 'invalid' && initial.status !== 'unavailable' &&
++          JSON.stringify(proposed.value) === JSON.stringify(value)) return { ok: true };
++      var result = slot.commit(proposed.value);
++      if (result.ok) {
++        pending = false;
++        publish(result.value);
++      } else if (value.background && field(delta, 'background') === false) {
++        pending = true;
++        publish(Object.assign({}, value, { background: false }));
++      }
++      return { ok: result.ok, reason: result.reason };
++    }
++    return {
++      get: function () { return data.copy(value); },
++      getAccentPattern: function (beats) {
++        if (typeof beats !== 'number' || beats !== Math.floor(beats) || beats < 1 || beats > 12) return null;
++        return value.accents[beats] || '100000000000'.slice(0, beats);
++      },
++      patch: patch,
++      subscribe: function (notify) {
++        var entry = { notify: notify };
++        listeners.push(entry);
++        return function () {
++          var index = listeners.indexOf(entry);
++          if (index >= 0) listeners.splice(index, 1);
++        };
++      },
++      restoreMotion: function () { return patch({ motion: motionDefaults() }); }
++    };
++  }
++
++  root.SetlistPreferences = { create: create };
++})(window);
+diff --git a/www/app.js b/www/app.js
+--- a/www/app.js
++++ b/www/app.js
+@@ -3,14 +3,14 @@
+ 
+   /* JS deliberadamente conservador (sin ?., ??, async) para WebViews antiguos de Android. */
+ 
+-  var STORE_KEY = 'setlisttempo.v1';
++  var data = window.SetlistData;
++  var preferences = window.SetlistPreferences.create();
+   var MIN_BPM = 30, MAX_BPM = 300, DEG_PER_BPM = 3; // 360 grados = 120 BPM
+ 
+   /* ================= utilidades ================= */
+   function $(id) { return document.getElementById(id); }
+   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+   function roundBpm(v) { return Math.round(v); }
+-  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+   var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
+   function fmt(b) { return String(roundBpm(b)); }
+@@ -26,74 +26,63 @@
+   }
+ 
+   /* ================= estado persistente ================= */
+-  function sanitizeSong(s) {
+-    if (!s || typeof s.title !== 'string' || !s.title.trim()) return null;
+-    var bpm = parseFloat(s.bpm);
+-    if (!isFinite(bpm)) return null;
+-    return {
+-      id: String(s.id || uid()),
+-      title: s.title.trim().slice(0, 80),
+-      artist: String(s.artist || '').slice(0, 80),
+-      bpm: clamp(roundBpm(bpm), MIN_BPM, MAX_BPM),
+-      beats: clamp(parseInt(s.beats, 10) || 4, 1, 12),
+-      notes: String(s.notes || '').slice(0, 500),
+-      created: s.created || Date.now()
+-    };
+-  }
+-  function sanitizeSongs(arr) {
+-    var out = [];
+-    if (!Array.isArray(arr)) return out;
+-    for (var i = 0; i < arr.length; i++) { var s = sanitizeSong(arr[i]); if (s) out.push(s); }
+-    return out;
+-  }
+-  function sanitizePlaylists(arr) {
+-    var out = [];
+-    if (!Array.isArray(arr)) return out;
+-    for (var i = 0; i < arr.length; i++) {
+-      var p = arr[i];
+-      if (!p || typeof p.name !== 'string' || !p.name.trim()) continue;
+-      out.push({
+-        id: String(p.id || uid()),
+-        name: p.name.trim().slice(0, 60),
+-        songIds: Array.isArray(p.songIds) ? p.songIds.map(String) : []
+-      });
+-    }
+-    return out;
+-  }
+-  function normalize(d) {
+-    d = d || {};
+-    var st = {
+-      songs: sanitizeSongs(d.songs),
+-      playlists: sanitizePlaylists(d.playlists),
+-      bpm: clamp(roundBpm(parseFloat(d.bpm) || 100), MIN_BPM, MAX_BPM),
+-      beats: clamp(parseInt(d.beats, 10) || 4, 1, 12),
+-      sound: d.sound !== false
+-    };
+-    pruneMissing(st);
+-    return st;
+-  }
+-  function pruneMissing(st) {
+-    var ids = Object.create(null);
+-    st.songs.forEach(function (s) { ids[s.id] = true; });
+-    st.playlists.forEach(function (p) {
+-      p.songIds = p.songIds.filter(function (id) { return ids[id]; });
++  var repository = data.createRepository();
++  var opened = repository.read();
++  var state = opened.value, persistedBpm = state.bpm;
++  var saveTimer = null, sessionPending = false, storageConflict = false;
++
++  function storageMessage(reason) {
++    if (reason === 'quota') return 'No hay espacio para guardar. Conserva los datos y vuelve a intentar.';
++    if (reason === 'conflict') return 'Otra pestaña cambió la biblioteca. Guarda una copia de lo pendiente y recarga.';
++    if (reason === 'invalid') return 'No se pudo validar la biblioteca. El original se conserva en Respaldo.';
++    return 'No se pudo acceder al almacenamiento. Vuelve a intentar cuando esté disponible.';
++  }
++
++  function reportStorageFailure(reason) {
++    if (isModalOpen() && $('f-err')) setErr(storageMessage(reason));
++    else toast(storageMessage(reason));
++  }
++
++  function commitCatalog(change) {
++    var draft = data.copy(state);
++    change(draft);
++    return save(draft);
++  }
++
++  function save(draft) {
++    clearTimeout(saveTimer);
++    saveTimer = null;
++    draft = draft || state;
++    var result = storageConflict ? { ok: false, reason: 'conflict' } : repository.commit({
++      songs: draft.songs, playlists: draft.playlists, bpm: persistedBpm,
++      beats: state.beats, sound: state.sound
+     });
+-  }
+-  function load() {
+-    try {
+-      var raw = localStorage.getItem(STORE_KEY);
+-      if (raw) return normalize(JSON.parse(raw));
+-    } catch (e) {}
+-    return normalize({});
+-  }
+-  var state = load();
+-var persistedBpm = state.bpm;
+-  var saveTimer = null;
+-  function save() {
+- var snapshot = { songs: state.songs, playlists: state.playlists, bpm: persistedBpm, beats: state.beats, sound: state.sound };
+- try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot)); } catch (e) {}
+-}
+-  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
++    if (!result.ok) {
++      if (result.reason === 'conflict') storageConflict = true;
++      reportStorageFailure(result.reason);
++      return false;
++    }
++    sessionPending = false;
++    state.songs = result.value.songs;
++    state.playlists = result.value.playlists;
++    return true;
++  }
++
++  function flushSession() {
++    if (sessionPending) save();
++  }
++  function saveSoon() {
++    sessionPending = true;
++    clearTimeout(saveTimer);
++    saveTimer = setTimeout(flushSession, 250);
++  }
++
++  function editPlaylist(id, change) {
++    return commitCatalog(function (draft) {
++      var playlist = draft.playlists.find(function (item) { return item.id === id; });
++      change(playlist);
++    });
++  }
+ 
+   function songById(id) { for (var i = 0; i < state.songs.length; i++) if (state.songs[i].id === id) return state.songs[i]; return null; }
+   function plById(id) { for (var i = 0; i < state.playlists.length; i++) if (state.playlists[i].id === id) return state.playlists[i]; return null; }
+@@ -203,9 +192,12 @@
+ if (opts && opts.persist === true) transient = false;
+ else if (opts && opts.transient === true) transient = true;
+     state.bpm = clamp(roundBpm(v), MIN_BPM, MAX_BPM);
+-if (!transient) { run.catalogBpm = false; persistedBpm = state.bpm; }
++    if (!transient) {
++      run.catalogBpm = false;
++      persistedBpm = state.bpm;
++      saveSoon();
++    }
+     renderMetro();
+-    saveSoon();
+   }
+   function applyCatalogBpm(v) {
+ var bpm = roundBpm(v);
+@@ -303,6 +295,7 @@
+     beatIdx = beatIdx % state.beats;
+     renderBeats();
+     renderMetro();
++    sessionPending = true;
+     save();
+   }
+   function syncListIndex() {
+@@ -332,8 +325,11 @@
+     loadSong(pl.songIds[i]);
+   }
+   function deleteSong(id) {
+-    state.songs = state.songs.filter(function (s) { return s.id !== id; });
+-    pruneMissing(state);
++    if (!commitCatalog(function (draft) {
++      draft.songs = draft.songs.filter(function (s) { return s.id !== id; });
++      data.pruneMissing(draft);
++    })) return;
++    closeModal();
+     Object.keys(playlistView.undo).forEach(function (playlistId) {
+       var history = playlistView.undo[playlistId];
+       history.items = history.items.filter(function (entry) { return entry.id !== id; });
+@@ -342,7 +338,6 @@
+     if (playlistView.detached && playlistView.detached.entry.id === id) playlistView.detached = null;
+     if (run.current === id) run.current = null;
+     syncListIndex();
+-    save();
+     renderAll();
+     focusLibrarySong();
+   }
+@@ -557,10 +552,9 @@
+     openPlaylist(null);
+   }
+ 
+-  function refreshPlaylist(pl, focusIndex, action) {
++  function refreshPlaylist(focusIndex, action) {
+     var top = $('main').scrollTop;
+     syncListIndex();
+-    save();
+     renderMetro();
+     renderPlaylists();
+     $('main').scrollTop = top;
+@@ -581,15 +575,17 @@
+   function movePlaylistSong(pl, from, to, action) {
+     var ids = pl.songIds;
+     if (from === to || !ids[from] || to < 0 || to >= ids.length) return;
+-    ids.splice(to, 0, ids.splice(from, 1)[0]);
++    if (!editPlaylist(pl.id, function (draft) {
++      draft.songIds.splice(to, 0, draft.songIds.splice(from, 1)[0]);
++    })) return;
+     if (run.list && run.list.id === pl.id) {
+       var active = run.list.index;
+       if (active === from) run.list.index = to;
+       else if (from < active && active <= to) run.list.index--;
+       else if (to <= active && active < from) run.list.index++;
+     }
+-    refreshPlaylist(pl, to, action);
+-    announcePlaylist(songById(ids[to]).title + ', posición ' + (to + 1) + ' de ' + ids.length);
++    refreshPlaylist(to, action);
++    announcePlaylist(songById(ids[from]).title + ', posición ' + (to + 1) + ' de ' + ids.length);
+   }
+ 
+   function renderPlaylistUndo() {
+@@ -611,35 +607,40 @@
+     if (!id) return;
+     var entry = { id: id, index: index, previous: ids[index - 1], next: ids[index + 1],
+       remaining: ids.filter(function (songId) { return songId === id; }).length - 1 };
++    if (!editPlaylist(pl.id, function (draft) { draft.songIds.splice(index, 1); })) return;
+     var history = playlistView.undo[pl.id];
+     if (!history) history = playlistView.undo[pl.id] = { items: [] };
+     history.items.push(entry);
+     clearTimeout(history.timer);
+     history.timer = setTimeout(function () {
+       if (run.plOpen === pl.id && $('pl-undo').contains(document.activeElement)) {
+-        focusWithoutScroll(pl.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
++        var current = plById(pl.id);
++        focusWithoutScroll(current && current.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
+       }
+       discardPlaylistUndo(pl.id);
+       renderPlaylistUndo();
+     }, 15000);
+-    ids.splice(index, 1);
+     if (run.list && run.list.id === pl.id) {
+       if (run.list.index > index) run.list.index--;
+-      if (run.current === id && ids.indexOf(id) < 0) playlistView.detached = { playlist: pl.id, entry: entry };
+-    }
+-    refreshPlaylist(pl, Math.min(index, ids.length - 1), 'pl-remove');
++      if (run.current === id && entry.remaining === 0) playlistView.detached = { playlist: pl.id, entry: entry };
++    }
++    refreshPlaylist(Math.min(index, ids.length - 2), 'pl-remove');
+     announcePlaylist('Canción retirada: ' + songById(id).title + '. Deshacer disponible.');
+   }
+ 
+   function undoPlaylistRemoval(pl) {
+     var history = playlistView.undo[pl.id];
+     if (!history) return;
+-    var entry = history.items.pop(), song = songById(entry.id), ids = pl.songIds;
++    var entry = history.items[history.items.length - 1], song = songById(entry.id), ids = pl.songIds;
+     var detached = playlistView.detached;
+     var canRestore = detached && detached.entry === entry && run.current === entry.id && !run.list;
+-    if (detached && detached.entry === entry) playlistView.detached = null;
+-    if (!history.items.length) discardPlaylistUndo(pl.id);
++    function consumeUndo() {
++      history.items.pop();
++      if (detached && detached.entry === entry) playlistView.detached = null;
++      if (!history.items.length) discardPlaylistUndo(pl.id);
++    }
+     if (!song || ids.filter(function (id) { return id === entry.id; }).length > entry.remaining) {
++      consumeUndo();
+       renderPlaylistUndo();
+       if (!history.items.length) focusWithoutScroll(pl.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
+       announcePlaylist(song ? 'La canción ya está en la playlist.' : 'La canción ya no está en tu biblioteca.');
+@@ -650,10 +651,11 @@
+       var previous = ids.indexOf(entry.previous);
+       index = previous >= 0 && previous === ids.lastIndexOf(entry.previous) ? previous + 1 : Math.min(entry.index, ids.length);
+     }
+-    ids.splice(index, 0, entry.id);
++    if (!editPlaylist(pl.id, function (draft) { draft.songIds.splice(index, 0, entry.id); })) return;
++    consumeUndo();
+     if (canRestore) run.list = { id: pl.id, index: index };
+     else if (run.list && run.list.id === pl.id && run.list.index >= index) run.list.index++;
+-    refreshPlaylist(pl, index, history.items.length ? null : (playlistView.editing ? 'pl-remove' : 'pl-play-from'));
++    refreshPlaylist(index, history.items.length ? null : (playlistView.editing ? 'pl-remove' : 'pl-play-from'));
+     announcePlaylist(song.title + ' restaurada en la posición ' + (index + 1));
+   }
+   function renderAll() { renderMetro(); renderLibrary(); renderPlaylists(); }
+@@ -776,10 +778,10 @@
+   });
+ 
+   function confirmModal(msg, okLabel, yes) {
+-    openModal('<h3>Confirmar eliminación</h3><p id="modal-question">' + esc(msg) + '</p><div class="modal-actions">' +
++    openModal('<h3>Confirmar eliminación</h3><p id="modal-question">' + esc(msg) + '</p><div id="f-err" class="err" role="status"></div><div class="modal-actions">' +
+       '<button class="btn" data-m="cancel">Cancelar</button>' +
+       '<button class="btn danger" data-m="yes">' + esc(okLabel) + '</button></div>', { focus: '[data-m="cancel"]' });
+-    modalApi = { cancel: closeModal, yes: function () { closeModal(); yes(); } };
++    modalApi = { cancel: closeModal, yes: yes };
+   }
+   function textModal(title, label, value, okLabel, cb, options) {
+     openModal('<h3>' + esc(title) + '</h3><label>' + esc(label) +
+@@ -793,7 +795,10 @@
+       ok: function () {
+         var v = $('f-text').value.trim();
+         if (!v) { setErr('Escribe un nombre.'); return; }
+-        closeModal(); cb(v);
++        var afterSave = cb(v);
++        if (afterSave === false) return;
++        closeModal();
++        if (afterSave) afterSave();
+       }
+     };
+   }
+@@ -836,21 +841,23 @@
+         var v = parseFloat(String($('f-bpm').value).replace(',', '.'));
+         if (!title) { setErr('Falta el título.'); return; }
+         if (!isFinite(v) || v < MIN_BPM || v > MAX_BPM) { setErr('El tempo debe estar entre ' + MIN_BPM + ' y ' + MAX_BPM + '.'); return; }
+-        var data = {
++        var fields = {
+           title: title,
+           artist: $('f-artist').value.trim(),
+           bpm: roundBpm(v),
+           beats: parseInt($('f-beats').value, 10) || 4,
+           notes: $('f-notes').value.trim()
+         };
+-        if (song) {
+-          Object.assign(song, data);
+-        } else {
+-          var ns = sanitizeSong(Object.assign({ id: uid(), created: Date.now() }, data));
+-          state.songs.push(ns);
+-          if (fromMetro) run.current = ns.id;
+-        }
+-        save();
++        var id = song ? song.id : data.nextId(state.songs);
++        if (!commitCatalog(function (draft) {
++          if (song) {
++            var savedSong = draft.songs.find(function (item) { return item.id === id; });
++            Object.assign(savedSong, fields);
++          } else {
++            draft.songs.push(Object.assign({ id: id, created: Date.now() }, fields));
++          }
++        })) return;
++        if (!song && fromMetro) run.current = id;
+         closeModal();
+         renderAll();
+         if (song && !fromMetro) focusLibrarySong(song.id);
+@@ -877,18 +884,17 @@
+     };
+   }
+ 
+-  function createPlaylist(name, songIds) {
+-    var id = uid();
+-    while (plById(id)) id = uid();
+-    var pl = { id: id, name: name, songIds: songIds.slice() };
+-    state.playlists.push(pl);
+-    save();
+-    return pl;
++  function createPlaylist(name, songIds, visual) {
++    var pl = { id: data.nextId(state.playlists), name: name, songIds: songIds.slice() };
++    var normalized = data.appearance(visual);
++    if (normalized) pl.appearance = normalized;
++    return commitCatalog(function (draft) { draft.playlists.push(pl); }) ? pl : null;
+   }
+ 
+   function newPlaylist(cb, trigger) {
+     textModal('Nueva playlist', 'Nombre', '', 'Crear', function (name) {
+-      cb(createPlaylist(name, []));
++      var pl = createPlaylist(name, []);
++      return pl ? function () { cb(pl); } : false;
+     }, { trigger: trigger });
+   }
+   function addToPlaylistModal(songId) {
+@@ -897,19 +903,29 @@
+       h += '<button class="btn" data-m="pick" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>';
+     });
+     h += '<button class="btn" data-m="newpl">+ Nueva playlist</button></div>' +
++      '<div id="f-err" class="err" role="status"></div>' +
+       '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>';
+     openModal(h);
+-    function addTo(p) {
+-      if (p.songIds.indexOf(songId) >= 0) { toast('Ya está en "' + p.name + '"'); return; }
+-      p.songIds.push(songId);
+-      save();
++    function addedTo(p) {
+       renderPlaylists();
+       toast('Agregada a "' + p.name + '"');
+     }
+     modalApi = {
+       cancel: closeModal,
+-      pick: function (el) { var p = plById(el.getAttribute('data-id')); closeModal(); if (p) addTo(p); },
+-      newpl: function () { newPlaylist(function (p) { addTo(p); }); }
++      pick: function (el) {
++        var p = plById(el.getAttribute('data-id'));
++        if (!p) return;
++        if (p.songIds.indexOf(songId) >= 0) { closeModal(); toast('Ya está en "' + p.name + '"'); return; }
++        if (!editPlaylist(p.id, function (draft) { draft.songIds.push(songId); })) return;
++        closeModal();
++        addedTo(p);
++      },
++      newpl: function () {
++        textModal('Nueva playlist', 'Nombre', '', 'Crear', function (name) {
++          var p = createPlaylist(name, [songId]);
++          return p ? function () { addedTo(p); } : false;
++        });
++      }
+     };
+   }
+   function searchable(text) {
+@@ -937,6 +953,7 @@
+       }).join('') + '<p id="pl-picker-empty" class="empty hidden">Sin coincidencias</p></div>' +
+       '<p id="pl-picker-results" class="sr-only" role="status"></p>' +
+       '<div class="pl-picker-footer"><p id="pl-picker-count" role="status"></p>' +
++      '<div id="f-err" class="err" role="status"></div>' +
+       '<div class="modal-actions"><button class="btn" data-m="cancel">Cancelar</button>' +
+       '<button id="pl-picker-add" class="btn primary" data-m="ok" disabled></button></div></div>',
+       { picker: true, trigger: trigger });
+@@ -965,16 +982,18 @@
+     modalApi = {
+       cancel: closeModal,
+       ok: function () {
+-        if (plById(pl.id) !== pl) { closeModal(); return; }
+-        var boxes = list.querySelectorAll('input:checked:enabled'), added = 0;
+-        var wasEmpty = !pl.songIds.length;
++        var current = plById(pl.id);
++        if (!current) { closeModal(); return; }
++        var boxes = list.querySelectorAll('input:checked:enabled'), ids = [];
++        var wasEmpty = !current.songIds.length;
+         for (var i = 0; i < boxes.length; i++) {
+           var id = boxes[i].getAttribute('data-id');
+-          if (songById(id) && pl.songIds.indexOf(id) < 0) { pl.songIds.push(id); added++; }
++          if (songById(id) && current.songIds.indexOf(id) < 0) ids.push(id);
+         }
+-        if (!added) return;
++        var added = ids.length;
++        if (!added || !editPlaylist(pl.id, function (draft) { draft.songIds = draft.songIds.concat(ids); })) return;
+         closeModal();
+-        refreshPlaylist(pl);
++        refreshPlaylist();
+         if (wasEmpty) focusWithoutScroll($('pl-actions').querySelector('[data-action="pl-add-songs"]'));
+         announcePlaylist(songCount(added) + (added === 1 ? ' agregada' : ' agregadas'));
+       }
+@@ -1005,25 +1024,33 @@
+       cancel: closeModal,
+       rename: function () {
+         textModal('Renombrar playlist', 'Nombre', pl.name, 'Guardar', function (name) {
+-          pl.name = name;
+-          refreshPlaylist(pl);
+-          announcePlaylist('Playlist renombrada');
++          if (!editPlaylist(pl.id, function (draft) { draft.name = name; })) return false;
++          return function () {
++            refreshPlaylist();
++            announcePlaylist('Playlist renombrada');
++          };
+         });
+       },
+       duplicate: function () {
+         textModal('Duplicar playlist', 'Nombre', copyPlaylistName(pl.name), 'Duplicar', function (name) {
+-          rememberPlaylistScroll();
+-          openPlaylist(createPlaylist(name, pl.songIds).id);
+-          announcePlaylist('Playlist duplicada');
++          var duplicate = createPlaylist(name, pl.songIds, pl.appearance);
++          if (!duplicate) return false;
++          return function () {
++            rememberPlaylistScroll();
++            openPlaylist(duplicate.id);
++            announcePlaylist('Playlist duplicada');
++          };
+         });
+       },
+       del: function () {
+         confirmModal('¿Eliminar la playlist "' + pl.name + '"? Las canciones siguen en tu biblioteca.', 'Eliminar', function () {
+-          state.playlists = state.playlists.filter(function (p) { return p.id !== pl.id; });
++          if (!commitCatalog(function (draft) {
++            draft.playlists = draft.playlists.filter(function (p) { return p.id !== pl.id; });
++          })) return;
++          closeModal();
+           discardPlaylistUndo(pl.id);
+           delete playlistView.detailScroll[pl.id];
+           syncListIndex();
+-          save();
+           renderMetro();
+           openPlaylist(null);
+           announcePlaylist('Playlist eliminada');
+@@ -1032,42 +1059,69 @@
+     };
+   }
+   function backupModal(trigger) {
+-    var json = JSON.stringify({ app: 'setlist-tempo', version: 1, songs: state.songs, playlists: state.playlists });
++    var json = data.exportBackup(state);
++    var recovery = opened.status === 'invalid' ? opened.raw : null;
++    var recoveryField = recovery === null ? '' :
++      '<p role="status">' + esc(storageMessage('invalid')) + '</p>' +
++      '<label>Texto original<textarea id="f-recovery" rows="4" readonly></textarea></label>' +
++      '<button class="btn" data-m="copy-original">Copiar original</button>';
++    var warning = storageConflict ? storageMessage('conflict') :
++      opened.status === 'unavailable' ? storageMessage('unavailable') :
++      opened.pruned ? 'Se encontraron ' + opened.pruned + ' referencias ausentes al abrir la biblioteca.' : '';
++    var confirmation = null;
+     openModal('<h3>Respaldo</h3>' +
+       '<p class="hint">Copia este texto y guárdalo (notas, correo, chat). Para restaurar o pasar tus datos a otro teléfono, pégalo aquí y toca Importar: se agregan las canciones y playlists que falten.</p>' +
+-      '<textarea id="f-backup" rows="7">' + esc(json) + '</textarea><div id="f-err" class="err"></div>' +
++      recoveryField + (warning ? '<p role="status">' + esc(warning) + '</p>' : '') +
++      '<textarea id="f-backup" rows="7">' + esc(json) + '</textarea><div id="f-err" class="err" role="status"></div>' +
+       '<div class="modal-actions"><button class="btn" data-m="copy">Copiar</button>' +
+       '<button class="btn primary" data-m="import">Importar</button></div>' +
+       '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>', { trigger: trigger });
+-    function fallbackCopy() {
+-      try { var ta = $('f-backup'); ta.select(); document.execCommand('copy'); toast('Copiado'); }
+-      catch (e) { toast('Selecciona el texto y cópialo'); }
+-    }
++    if (recovery !== null) $('f-recovery').value = recovery;
++    function copyText(value, field) {
++      function fallback() {
++        try {
++          $(field).select();
++          toast(document.execCommand('copy') ? 'Copiado' : 'Selecciona el texto y cópialo');
++        } catch (error) { toast('Selecciona el texto y cópialo'); }
++      }
++      try {
++        if (navigator.clipboard && navigator.clipboard.writeText) {
++          navigator.clipboard.writeText(value).then(function () { toast('Copiado'); }, fallback);
++          return;
++        }
++      } catch (error) {}
++      fallback();
++    }
++    var importButton = document.querySelector('[data-m="import"]');
++    $('f-backup').addEventListener('input', function () {
++      confirmation = null;
++      importButton.textContent = 'Importar';
++      setErr('');
++    });
+     modalApi = {
+       cancel: closeModal,
+-      copy: function () {
+-        var v = $('f-backup').value;
+-        try {
+-          if (navigator.clipboard && navigator.clipboard.writeText) {
+-            navigator.clipboard.writeText(v).then(function () { toast('Copiado'); }, fallbackCopy);
+-            return;
+-          }
+-        } catch (e) {}
+-        fallbackCopy();
+-      },
++      copy: function () { copyText($('f-backup').value, 'f-backup'); },
++      'copy-original': function () { copyText(recovery, 'f-recovery'); },
+       'import': function () {
+-        var d;
+-        try { d = JSON.parse($('f-backup').value); } catch (e) { setErr('El texto no es un respaldo válido.'); return; }
+-        var songs = sanitizeSongs(d && d.songs), pls = sanitizePlaylists(d && d.playlists);
+-        if (!songs.length && !pls.length) { setErr('No se encontraron canciones ni playlists.'); return; }
+-        var addedS = 0, addedP = 0;
+-        songs.forEach(function (s) { if (!songById(s.id)) { state.songs.push(s); addedS++; } });
+-        pls.forEach(function (p) { if (!plById(p.id)) { state.playlists.push(p); addedP++; } });
+-        pruneMissing(state);
+-        save();
++        var raw = $('f-backup').value;
++        var preview = confirmation && confirmation.raw === raw ? confirmation.preview : data.importPreview(raw, state);
++        if (preview.reason) {
++          var message = preview.reason === 'unsupported' ? 'El respaldo pertenece a otra aplicación o versión.' :
++            preview.reason === 'empty' ? 'No se encontraron canciones ni playlists válidas.' : 'El texto no es un respaldo válido.';
++          setErr(message);
++          return;
++        }
++        if (!confirmation && (preview.conflicts || preview.invalid || preview.pruned)) {
++          confirmation = { raw: raw, preview: preview };
++          importButton.textContent = 'Confirmar importación';
++          setErr('Omisiones · Conflictos de ID: ' + preview.conflicts + '. Registros inválidos: ' + preview.invalid +
++            '. Referencias ausentes: ' + preview.pruned + '. Confirma para conservar la biblioteca local y agregar lo válido.');
++          return;
++        }
++        if (preview.added && !save(preview.candidate)) return;
+         closeModal();
+         renderAll();
+-        toast('Importadas: ' + addedS + ' canciones, ' + addedP + ' playlists');
++        toast('Importadas: ' + preview.addedSongs + ' canciones, ' + preview.addedPlaylists + ' playlists');
+       }
+     };
+   }
+@@ -1168,12 +1222,44 @@
+ applyCatalogBpm: applyCatalogBpm,
+     showTab: showTab,
+     toast: toast,
+-    tempoName: tempoName
++    tempoName: tempoName,
++    preferences: preferences
+   };
+ 
+   /* ================= arranque ================= */
++  window.addEventListener('pagehide', flushSession);
++  document.addEventListener('visibilitychange', function () {
++    if (document.hidden) flushSession();
++  });
++  window.addEventListener('storage', function (event) {
++    if (event.key !== data.key && event.key !== null) return;
++    if (sessionPending || isModalOpen() || playing || storageConflict) {
++      storageConflict = true;
++      reportStorageFailure('conflict');
++      return;
++    }
++    cancelPlaylistDrag();
++    opened = repository.read();
++    if (opened.status !== 'ok' && opened.status !== 'empty') {
++      reportStorageFailure(opened.status);
++      return;
++    }
++    Object.keys(playlistView.undo).forEach(discardPlaylistUndo);
++    var liveBpm = state.bpm;
++    state = opened.value;
++    persistedBpm = state.bpm;
++    if (run.catalogBpm) state.bpm = liveBpm;
++    if (run.current && !songById(run.current)) run.current = null;
++    if (run.plOpen && !plById(run.plOpen)) run.plOpen = null;
++    syncListIndex();
++    renderBeats();
++    renderAll();
++  });
++
+   buildTicks();
+   renderBeats();
+   renderAll();
++  showTab(preferences.get().startTab);
+   updatePlayBtn();
++  if (opened.status === 'invalid' || opened.status === 'unavailable') reportStorageFailure(opened.status);
+ })();
+diff --git a/www/index.html b/www/index.html
+--- a/www/index.html
++++ b/www/index.html
+@@ -293,6 +293,8 @@
+ 
+ <script src="ui/icons.js"></script>
+ <script src="playlist-drag.js"></script>
++<script src="core/data.js"></script>
++<script src="core/preferences.js"></script>
+ <script src="app.js"></script>
+ <script src="bpm/analysis.js"></script>
+ <script src="bpm/youtube-url.js"></script>
+diff --git a/tests/1-3.test.js b/tests/1-3.test.js
+new file mode 100644
+--- /dev/null
++++ b/tests/1-3.test.js
+@@ -0,0 +1,213 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const { existsSync, readFileSync } = require('node:fs');
++const { join } = require('node:path');
++const { test } = require('node:test');
++const vm = require('node:vm');
++
++const key = 'setlisttempo.v1';
++const prefKey = 'setlisttempo.preferences.v1';
++const fixture = {
++  songs: [
++    { id: '__proto__', title: '<b>Literal</b>', artist: '', bpm: 111, beats: 4, notes: 'A & B', created: 0 },
++    { id: 'constructor', title: '<b>Literal</b>', artist: '', bpm: 96, beats: 3, notes: '', created: 12 }
++  ],
++  playlists: [{ id: 'toString', name: 'Ensayo', songIds: ['__proto__', 'constructor', '__proto__'] }],
++  bpm: 108, beats: 4, sound: true
++};
++const backup = { app: 'setlist-tempo', version: 1, songs: fixture.songs, playlists: fixture.playlists };
++const plain = value => JSON.parse(JSON.stringify(value));
++
++function loadCore(entries = {}) {
++  const values = new Map(Object.entries(entries));
++  const writes = [];
++  const failures = {};
++  const io = {
++    getItem(k) {
++      if (failures.read) throw new DOMException('Injected', 'SecurityError');
++      return values.has(k) ? values.get(k) : null;
++    },
++    setItem(k, value) {
++      if (failures.write) throw new DOMException('Injected', failures.write);
++      writes.push(k);
++      values.set(k, value);
++    }
++  };
++  const window = { localStorage: io };
++  for (const file of ['data', 'preferences']) {
++    const path = join(__dirname, '../www/core', file + '.js');
++    if (existsSync(path)) vm.runInNewContext(readFileSync(path, 'utf8'), { window });
++  }
++  return { window, values, writes, failures };
++}
++
++test('v1 histórico conserva campos, IDs, apariciones y orden sin escribir al abrir', () => {
++  const env = loadCore({ [key]: JSON.stringify(fixture) });
++  const data = env.window.SetlistData;
++  assert.ok(data, 'falta el repositorio clásico de datos');
++  const repo = data.createRepository();
++  assert.deepEqual(plain(repo.read().value), fixture);
++  assert.deepEqual(JSON.parse(data.exportBackup(repo.read().value)), backup);
++  assert.deepEqual(env.writes, []);
++  const restored = data.importPreview(JSON.stringify(backup), data.createRepository(() => ({ getItem: () => null })).read().value);
++  assert.deepEqual(plain(restored.candidate.songs), fixture.songs);
++  assert.deepEqual(plain(restored.candidate.playlists), fixture.playlists);
++});
++
++test('reimportar es aditivo, informa conflictos y poda solo después de unir', () => {
++  const env = loadCore();
++  const data = env.window.SetlistData;
++  assert.ok(data, 'falta la previsualización de respaldo');
++  const old = { ...fixture, songs: [fixture.songs[0]] };
++  const input = { songs: [{ ...fixture.songs[0], title: 'Conflicto' }, fixture.songs[1]],
++    playlists: [{ id: 'otra', name: 'Ensayo', songIds: ['__proto__', 'missing', 'constructor', '__proto__'],
++      appearance: { color: 'a1b2c3', icon: 'guitar', unused: true } }] };
++  const preview = data.importPreview(JSON.stringify(input), old);
++  assert.equal(preview.conflicts, 1);
++  assert.equal(preview.pruned, 1);
++  assert.deepEqual(plain(preview.candidate.songs), fixture.songs);
++  assert.deepEqual(plain(preview.candidate.playlists[1]), {
++    id: 'otra', name: 'Ensayo', songIds: ['__proto__', 'constructor', '__proto__'],
++    appearance: { color: '#A1B2C3', icon: 'guitar' }
++  });
++  const again = data.importPreview(data.exportBackup(preview.candidate), preview.candidate);
++  assert.equal(again.added, 0);
++  assert.equal(again.conflicts, 0);
++  assert.deepEqual(plain(again.candidate), plain(preview.candidate));
++  assert.equal(data.importPreview(JSON.stringify({ ...backup, version: 2 }), old).reason, 'unsupported');
++});
++
++test('corrupto, futuro y ambigüedad se conservan byte por byte', () => {
++  for (const raw of ['{', '', '[]', JSON.stringify({ ...fixture, version: 2 }),
++    JSON.stringify({ ...fixture, songs: [fixture.songs[0], fixture.songs[0]] })]) {
++    const env = loadCore({ [key]: raw });
++    assert.ok(env.window.SetlistData, 'falta el bloqueo de escrituras');
++    const repo = env.window.SetlistData.createRepository();
++    assert.equal(repo.read().status, 'invalid');
++    assert.equal(repo.read().raw, raw);
++    assert.equal(repo.commit(fixture).ok, false);
++    assert.equal(env.values.get(key), raw);
++    assert.deepEqual(env.writes, []);
++  }
++});
++
++test('cuota y permisos dejan datos originales y permiten reintentar; conflicto conserva la otra edición', () => {
++  const raw = JSON.stringify(fixture);
++  const env = loadCore({ [key]: raw });
++  assert.ok(env.window.SetlistData, 'falta el commit del repositorio');
++  const repo = env.window.SetlistData.createRepository();
++  const next = { ...repo.read().value, bpm: 123 };
++  for (const [failure, reason] of [['QuotaExceededError', 'quota'], ['SecurityError', 'unavailable']]) {
++    env.failures.write = failure;
++    assert.equal(repo.commit(next).reason, reason);
++    assert.equal(env.values.get(key), raw);
++  }
++  delete env.failures.write;
++  assert.equal(repo.commit(next).ok, true);
++  assert.deepEqual(env.writes, [key]);
++  const other = JSON.stringify({ ...fixture, bpm: 99 });
++  env.values.set(key, other);
++  assert.equal(repo.commit(next).reason, 'conflict');
++  assert.equal(env.values.get(key), other);
++  env.failures.read = true;
++  assert.equal(env.window.SetlistData.createRepository().read().status, 'unavailable');
++});
++
++test('preferencias independientes validan perfiles, once categorías y patrones por compás', () => {
++  const env = loadCore();
++  assert.ok(env.window.SetlistPreferences, 'falta la autoridad independiente de preferencias');
++  const prefs = env.window.SetlistPreferences.create();
++  const defaults = plain(prefs.get());
++  assert.deepEqual(defaults, { version: 1, startTab: 'metro', click: 'classic', volume: 100, accents: {},
++    songChange: 'continue', background: false, haptics: true,
++    motion: { profile: 'light', custom: { screens: true, indicator: false, detail: true, stagger: false,
++      reorder: false, sheets: true, digits: false, micro: true, visualizer: false, stage: true, logo: false } },
++    glass: false, stageLock: false, screen: 'playing' });
++  const seen = [];
++  const unsubscribe = prefs.subscribe((value, revision) => seen.push([value.motion.profile, revision]));
++  const custom = Object.fromEntries(Object.entries(defaults.motion.custom).map(([name, enabled]) => [name, !enabled]));
++  for (const profile of ['full', 'reduced', 'custom']) assert.equal(prefs.patch({ motion: { profile, custom } }).ok, true);
++  assert.equal(prefs.patch({ startTab: 'playlists', click: 'soft', volume: 0, songChange: 'stop',
++    background: true, haptics: false, glass: true, stageLock: true, screen: 'off', accents: { 4: '1010' } }).ok, true);
++  assert.equal(prefs.patch({ accents: { 3: '000' } }).ok, true);
++  const reloaded = env.window.SetlistPreferences.create().get();
++  assert.deepEqual(plain(reloaded), {
++    version: 1, startTab: 'playlists', click: 'soft', volume: 0, accents: { 4: '1010', 3: '000' },
++    songChange: 'stop', background: true, haptics: false, motion: { profile: 'custom', custom },
++    glass: true, stageLock: true, screen: 'off'
++  });
++  unsubscribe();
++  assert.equal(prefs.restoreMotion().ok, true);
++  assert.deepEqual(plain(prefs.get().motion), defaults.motion);
++  assert.deepEqual(seen, [['full', 1], ['reduced', 2], ['custom', 3], ['custom', 4], ['custom', 5]]);
++  assert.equal(env.values.has(key), false);
++});
++
++test('preferencias futuras, corruptas o no disponibles quedan protegidas', () => {
++  for (const raw of ['{"version":2,"volume":10}', '{']) {
++    const env = loadCore({ [prefKey]: raw });
++    assert.ok(env.window.SetlistPreferences, 'falta la protección de preferencias');
++    assert.equal(env.window.SetlistPreferences.create().patch({ volume: 25 }).ok, false);
++    assert.equal(env.values.get(prefKey), raw);
++  }
++  const env = loadCore();
++  const unsupported = env.window.SetlistPreferences.create(() => undefined);
++  assert.equal(unsupported.get().startTab, 'metro');
++  assert.equal(unsupported.patch({ startTab: 'library' }).reason, 'unavailable');
++  const prefs = env.window.SetlistPreferences.create();
++  env.failures.write = 'QuotaExceededError';
++  assert.equal(prefs.patch({ background: true }).ok, false);
++  assert.equal(prefs.get().background, false);
++  delete env.failures.write;
++  assert.equal(prefs.patch({ background: true }).ok, true);
++  env.failures.write = 'SecurityError';
++  assert.equal(prefs.patch({ background: false }).ok, false);
++  assert.equal(prefs.get().background, false);
++  assert.equal(JSON.parse(env.values.get(prefKey)).background, true);
++});
++
++test('preferencias parciales y erróneas se validan campo a campo sin tocar el original', () => {
++  const raw = JSON.stringify({
++    startTab: 'library', click: '<svg>', volume: -1, accents: { 3: '01', 4: '1010', 12: '000000000000', 13: '0' },
++    background: 'yes', haptics: 0, songChange: 'unknown', glass: true, stageLock: null, screen: 'off',
++    motion: { profile: 'broken', custom: { screens: false, logo: true, detail: 0, unknown: true } },
++    playing: true
++  });
++  const env = loadCore({ [prefKey]: raw });
++  const value = plain(env.window.SetlistPreferences.create().get());
++  assert.deepEqual(value, {
++    version: 1, startTab: 'library', click: 'classic', volume: 100, accents: { 4: '1010', 12: '000000000000' },
++    background: false, haptics: true, songChange: 'continue', glass: true, stageLock: false, screen: 'off',
++    motion: { profile: 'light', custom: { screens: false, indicator: false, detail: true, stagger: false,
++      reorder: false, sheets: true, digits: false, micro: true, visualizer: false, stage: true, logo: true } }
++  });
++  assert.equal(env.values.get(prefKey), raw);
++  assert.deepEqual(env.writes, []);
++});
++
++test('el lector v1 anterior ignora la apariencia y conserva piezas y orden', () => {
++  const env = loadCore();
++  const data = env.window.SetlistData;
++  const enriched = { ...backup, playlists: [{ ...fixture.playlists[0], appearance: { color: '#ABCDEF', icon: 'drum' } }] };
++  const current = data.createRepository().read().value;
++  const preview = data.importPreview(JSON.stringify(enriched), current);
++  const serialized = data.exportBackup(preview.candidate);
++  function readOldBackup(raw) {
++    const { songs, playlists } = JSON.parse(raw);
++    return { songs, playlists: playlists.map(({ id, name, songIds }) => ({ id, name, songIds })) };
++  }
++  assert.deepEqual(JSON.parse(serialized), enriched);
++  assert.deepEqual(readOldBackup(serialized), { songs: fixture.songs, playlists: fixture.playlists });
++});
++
++test('el patrón de acentos por omisión conserva el primer pulso y no borra otros compases', () => {
++  const prefs = loadCore().window.SetlistPreferences.create();
++  assert.equal(prefs.getAccentPattern(4), '1000');
++  prefs.patch({ accents: { 4: '0000', 3: '010' } });
++  assert.equal(prefs.getAccentPattern(4), '0000');
++  assert.equal(prefs.getAccentPattern(3), '010');
++  prefs.patch({ accents: { 3: 'inválido' } });
++  assert.equal(prefs.getAccentPattern(3), '100');
++  assert.equal(prefs.getAccentPattern(4), '0000');
++});
+diff --git a/tests/playlists.browser.cjs b/tests/playlists.browser.cjs
+--- a/tests/playlists.browser.cjs
++++ b/tests/playlists.browser.cjs
+@@ -46,7 +46,7 @@
+   await context.route('**/*', route =>
+     new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+   await context.addInitScript(({ key, data }) => {
+-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
++    if (data !== null && !localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+   }, { key, data });
+   if (setup) await context.addInitScript(setup);
+   const page = await context.newPage();
+@@ -196,7 +196,7 @@
+ });
+ 
+ test('índice y detalle vacíos ofrecen una acción única y regreso desde Biblioteca', async t => {
+-  const page = await session(t, {});
++  const page = await session(t, null);
+   assert.equal(await page.getByRole('heading', { name: 'Tu primer repertorio' }).count(), 1);
+   assert.equal(await button(page, '+ Nueva').count(), 0);
+   await capture(page, '01-indice-vacio');
+@@ -366,6 +366,8 @@
+     playlists: [{ ...rehearsal, songIds: ['luz'] }]
+   }));
+   await button(page, 'Importar').click();
++  assert.match(await page.locator('#f-err').textContent(), /Conflictos de ID: 2/);
++  await button(page, 'Confirmar importación').click();
+   assert.equal(await focused(button(page, 'Respaldo')), true);
+   await tab(page, 'playlists');
+   assert.equal(await scroll(page), 500);
+@@ -469,7 +471,7 @@
+ });
+ 
+ test('un respaldo v1 conserva su forma, orden y texto literal al importar y exportar', async t => {
+-  const page = await session(t, {});
++  const page = await session(t, null);
+   const title = '<b>Nombre</b> & "comillas"';
+   const song = { ...sample[0], id: '__proto__', title, created: 123 };
+   const list = { id: 'prueba', name: '<b>Repertorio</b>', songIds: ['__proto__', 'ruta', 'luz'] };
+@@ -478,6 +480,8 @@
+   await button(page, 'Respaldo').click();
+   await page.locator('#f-backup').fill(JSON.stringify(backup));
+   await button(page, 'Importar').click();
++  assert.match(await page.locator('#f-err').textContent(), /Referencias ausentes: 1/);
++  await button(page, 'Confirmar importación').click();
+   await tab(page, 'playlists');
+   await page.getByRole('button', { name: /^<b>Repertorio<\/b>/ }).click();
+   assert.deepEqual(await page.locator('#pl-songs .row-title').allTextContents(), [title, 'Ruta al sur']);
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -73,13 +73,16 @@
+   if (server?.listening) await new Promise(resolve => server.close(resolve));
+ });
+ 
+-async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = false, blockIcons = false) {
++async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = false, blockIcons = false, seed = {}) {
+   const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1, serviceWorkers: 'block' });
+   t.after(() => context.close());
+-  await context.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), {
+-    key: storageKey,
+-    data: sample
+-  });
++  await context.addInitScript(({ key, raw, prefs, appOrigin }) => {
++    if (location.origin !== appOrigin) return;
++    if (raw !== null && localStorage.getItem(key) === null) localStorage.setItem(key, raw);
++    if (prefs && localStorage.getItem(key.replace('.v1', '.preferences.v1')) === null) {
++      localStorage.setItem(key.replace('.v1', '.preferences.v1'), JSON.stringify(prefs));
++    }
++  }, { key: storageKey, raw: seed.raw === undefined ? JSON.stringify(sample) : seed.raw, prefs: seed.prefs, appOrigin: origin });
+   const page = await context.newPage();
+   page.setDefaultTimeout(2500);
+   const externalRequests = [];
+@@ -464,3 +467,128 @@
+   assert.ok(sizes.optionsRight <= sizes.mainRight,
+     `last option ends at ${sizes.optionsRight}px, main ends at ${sizes.mainRight}px`);
+ });
++
++test('cuota al guardar una canción conserva el formulario y permite reintentar', async t => {
++  const { page } = await openApp(t);
++  const before = await page.evaluate(key => localStorage.getItem(key), storageKey);
++  await page.locator('[data-tab=library]').click();
++  await page.locator('[data-action=add-song]').click();
++  await page.locator('#f-title').fill('Canción sintética pendiente');
++  await page.evaluate(key => {
++    const save = Storage.prototype.setItem;
++    Storage.prototype.setItem = function (name, value) {
++      if (window.injectQuota && name === key) throw new DOMException('Prueba', 'QuotaExceededError');
++      return save.call(this, name, value);
++    };
++    window.injectQuota = true;
++  }, storageKey);
++  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
++  assert.equal(await page.locator('#f-title').count(), 1, 'el borrador debe seguir abierto');
++  assert.equal(await page.locator('#f-title').inputValue(), 'Canción sintética pendiente');
++  assert.match(await page.locator('#f-err').textContent(), /espacio/i);
++  assert.equal(await page.evaluate(key => localStorage.getItem(key), storageKey), before);
++  await page.evaluate(() => { window.injectQuota = false; });
++  await page.getByRole('button', { name: 'Guardar', exact: true }).click();
++  assert.equal(await page.locator('#f-title').count(), 0);
++  assert.ok((await page.evaluate(key => JSON.parse(localStorage.getItem(key)), storageKey))
++    .songs.some(song => song.title === 'Canción sintética pendiente'));
++});
++
++const fixedSongs = sample.songs.map(song => ({ ...song, notes: '<ensayo> & música', created: 42 }));
++const fixedList = { ...sample.playlists[0], songIds: ['luz', 'ruta', 'luz'],
++  appearance: { color: '#102ABC', icon: 'radio' } };
++const fixedCatalog = { songs: fixedSongs, playlists: [fixedList], bpm: 108, beats: 4, sound: true };
++const prefKey = 'setlisttempo.preferences.v1';
++const openBackup = async page => {
++  await page.locator('[data-tab=library]').click();
++  await page.getByRole('button', { name: 'Respaldo', exact: true }).click();
++};
++const readRaw = (page, key = storageKey) => page.evaluate(name => localStorage.getItem(name), key);
++
++test('guardar inmediatamente combina el tempo pendiente con el respaldo y excluye BPM temporal', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  const importedSong = { id: 'constructor', title: '<a>Literal</a>', artist: '', bpm: 145, beats: 7, notes: '', created: 0 };
++  await openBackup(page);
++  await page.locator('#f-backup').fill(JSON.stringify({ songs: [importedSong] }));
++  const immediate = await page.evaluate(key => {
++    SetlistTempo.setBpm(113);
++    SetlistTempo.applyCatalogBpm(174);
++    document.querySelector('[data-m=import]').click();
++    return JSON.parse(localStorage.getItem(key));
++  }, storageKey);
++  const expected = { ...fixedCatalog, bpm: 113, songs: [...fixedSongs, importedSong] };
++  assert.deepEqual(immediate, expected);
++  assert.equal(await page.locator('#bpm-val').textContent(), '174');
++  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
++  assert.deepEqual(JSON.parse(await readRaw(page)), expected);
++  await page.reload();
++  assert.equal(await page.locator('#bpm-val').textContent(), '113');
++  assert.deepEqual(JSON.parse(await readRaw(page)), expected);
++  await page.locator('[data-tab=metro]').click();
++  await page.evaluate(() => {
++    SetlistTempo.setBpm(119);
++    window.dispatchEvent(new Event('pagehide'));
++  });
++  assert.deepEqual(JSON.parse(await readRaw(page)), { ...expected, bpm: 119 });
++});
++
++test('una edición externa se lee si está limpio y bloquea mezcla con un borrador abierto', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  const other = await page.context().newPage();
++  await other.goto(origin);
++  const external = { ...fixedCatalog, bpm: 102 };
++  await other.evaluate(({ key, raw }) => localStorage.setItem(key, raw), { key: storageKey, raw: JSON.stringify(external) });
++  await page.locator('#bpm-val').filter({ hasText: /^102$/ }).waitFor();
++  await openBackup(page);
++  await page.locator('#f-backup').fill('{"playlists":[{"id":"local","name":"Lista local","songIds":[]}]}');
++  await other.evaluate(key => {
++    const snapshot = JSON.parse(localStorage.getItem(key));
++    snapshot.bpm = 122;
++    localStorage.setItem(key, JSON.stringify(snapshot));
++  }, storageKey);
++  await page.locator('#f-err').filter({ hasText: /Otra pestaña/ }).waitFor();
++  await page.getByRole('button', { name: 'Importar', exact: true }).click();
++  assert.match(await page.locator('#f-err').textContent(), /Otra pestaña/);
++  assert.deepEqual(JSON.parse(await readRaw(page)), { ...fixedCatalog, bpm: 122 });
++  await page.reload();
++  assert.equal(await page.locator('#bpm-val').textContent(), '122');
++});
++
++test('JSON corrupto permanece intacto y se puede recuperar desde Respaldo', async t => {
++  const raw = '{"songs":[<literal>]}';
++  const { page } = await openApp(t, undefined, false, false, { raw });
++  assert.equal(await readRaw(page), raw);
++  await openBackup(page);
++  assert.equal(await page.locator('#f-recovery').inputValue(), raw);
++  await page.locator('#f-backup').fill(JSON.stringify({ app: 'setlist-tempo', version: 2, songs: fixedSongs }));
++  await page.getByRole('button', { name: 'Importar', exact: true }).click();
++  assert.match(await page.locator('#f-err').textContent(), /otra aplicación o versión/);
++  await page.locator('#f-backup').fill(JSON.stringify({ songs: fixedSongs }));
++  await page.getByRole('button', { name: 'Importar', exact: true }).click();
++  assert.match(await page.locator('#f-err').textContent(), /original/);
++  await page.reload();
++  assert.equal(await readRaw(page), raw);
++});
++
++test('los colores y las repeticiones sobreviven al duplicar y al respaldo, al margen de preferencias', async t => {
++  const seed = { raw: JSON.stringify(fixedCatalog), prefs: { version: 1, startTab: 'playlists' } };
++  const { page } = await openApp(t, undefined, false, false, seed);
++  assert.equal(await page.locator('[data-tab=playlists]').getAttribute('aria-current'), 'page');
++  await page.locator('.pl-card').click();
++  await page.getByRole('button', { name: 'Opciones de playlist' }).click();
++  await page.getByRole('button', { name: 'Duplicar playlist' }).click();
++  await page.getByRole('button', { name: 'Duplicar', exact: true }).click();
++  const snapshot = JSON.parse(await readRaw(page));
++  const duplicate = snapshot.playlists[1];
++  assert.notEqual(duplicate.id, fixedList.id);
++  assert.deepEqual(duplicate, { ...fixedList, id: duplicate.id, name: fixedList.name + ' (copia)' });
++  assert.deepEqual(snapshot.playlists[0], fixedList);
++  await page.evaluate(() => SetlistTempo.preferences.patch({ startTab: 'library', volume: 55 }));
++  await page.reload();
++  assert.equal(await page.locator('[data-tab=library]').getAttribute('aria-current'), 'page');
++  await openBackup(page);
++  const exported = JSON.parse(await page.locator('#f-backup').inputValue());
++  assert.deepEqual(exported, { app: 'setlist-tempo', version: 1, songs: fixedSongs, playlists: [fixedList, duplicate] });
++  assert.equal(JSON.parse(await readRaw(page, prefKey)).volume, 55);
++  assert.deepEqual(JSON.parse(await readRaw(page)), snapshot);
++});
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -1,11 +1,11 @@
+ # Progreso y autorizaciones
+ 
+-Corte 2026-12-13 · master · ff29fb9 · 1.1 integrada técnicamente y pendiente de validación física/aceptación. 1.2 tiene dictamen técnico independiente favorable con validaciones físicas y aceptación pendientes. El propietario autorizó integración técnica de 1.1 y ejecución de 1.2. No hay autorización de commit o push. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
++Corte 2026-12-13 · master · ff29fb9 · 1.1 integrada técnicamente y pendiente de validación física/aceptación. 1.2 tiene dictamen técnico independiente favorable con validaciones físicas y aceptación pendientes. El propietario autorizó la integración técnica de 1.1 y 1.2 y la ejecución exclusiva de 1.3. 1.3 queda en revisión independiente. No hay autorización de commit o push. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
+ 
+ |Fase|Estado|Unidades y dependencia directa|Cierre requerido|
+ |---|---|---|---|
+ |F0 Definición del producto|0.1 y 0.2 aceptadas, 0.3 aplazada|0.1 ← —<br>0.2 ← 0.1<br>0.3 ← 0.2|Paridad, estrategia de firma e infraestructura|
+-|F1 Fundamentos y marca|1.1 implementada · pendiente física/aceptación. 1.2 verificada técnicamente · pendiente física/aceptación|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
++|F1 Fundamentos y marca|1.1 implementada · pendiente física/aceptación. 1.2 integrada técnicamente · pendiente física/aceptación. 1.3 en revisión independiente|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
+ |F2 Shell y navegación|Pendiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
+ |F3 Metrónomo|Pendiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
+ |F4 Audio y reproducción persistente|Pendiente|4.1 ← 3.2<br>4.2 ← 4.1<br>4.3 ← 4.2|Audio físico y bloqueo|
+@@ -28,8 +28,8 @@
+ |0.2|Aceptada|S|[Dictamen 0.2](12-UPDATE-AND-DISTRIBUTION.md#dictamen-02--continuidad-y-plan-de-distribución) · ff29fb9 · Q18/Q22 parciales|Pendiente de revisión independiente|Aceptación definitiva expresa del propietario en este chat, 2026-12-11|— / —|
+ |0.3|Aplazada por el propietario|S|Identidad permanente y copia cifrada original preservadas. Workflow privado sin firma y firmador local preparados. Copia portátil adicional guiada. Pendientes creación interactiva, recuperación en otro equipo, ejecución remota autorizada y firma verificada del candidato.|—|—|— / —|
+ |1.1|Implementada · pendiente física y de aceptación|T|[Inventario, Q0/Q1 y matriz](13-INVENTARIO-1-1.md) · ff29fb9|Pendiente de revisión independiente|A · Compás abierto aprobada. Distribución autorizada bajo condición de verificación para Nunito 5.2.5, Lucide Static 0.468.0 y Anime.js 3.2.2. Anime.js permanece como candidato.|— / —|
+-|1.2|Verificada técnicamente · pendiente física y de aceptación|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff incremental](evidence/1.2/review-delta.patch) · ff29fb9|Dictamen técnico independiente favorable|El propietario autorizó integración técnica de 1.1 y ejecución de 1.2 el 2026-12-13. Validaciones físicas pendientes.|— / —|
+-|1.3|Pendiente|S|—|—|—|— / —|
++|1.2|Integrada técnicamente · pendiente física y de aceptación|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff incremental](evidence/1.2/review-delta.patch) · ff29fb9|Dictamen técnico independiente favorable|El propietario autorizó la integración técnica de 1.2 el 2026-12-13. Validaciones físicas pendientes.|— / —|
++|1.3|En revisión independiente|S|[Q0, Q2, Q3 y fixtures](evidence/1.3/README.md) · [diff sobre cierre 1.2](evidence/1.3/incremental.patch)|Pendiente|Autorizada el 2026-12-13. Aceptación pendiente.|— / —|
+ |1.4|Pendiente|S|—|—|—|— / —|
+ |2.1|Pendiente|S|—|—|—|— / —|
+ |2.2|Pendiente|S|—|—|—|— / —|
+@@ -143,3 +143,13 @@
+ Q0 se ejecutó con acceso autorizado a loopback. Ambos contextos bloquean Service Workers y solicitudes externas. La ruta de catálogo de YouTube se sirve mediante la respuesta sintética de la suite heredada. El runner directo cubrió todos los unitarios de la app. La suite separada del backend carecía de Vitest instalado y quedó sin ejecutar. `git diff --check`, `git diff --cached --check` y la comprobación inversa del parche incremental finalizaron sin errores.
+ 
+ **Dictamen técnico favorable para 1.2**, limitado al corte de escritorio verificado. Validaciones físicas y aceptación del propietario pendientes. Sin instalaciones, APK, staging, commit, push ni avance de subfase.
++
++### Ejecución 1.3 · 2026-12-13
++
++0.2 ya estaba aceptada. El propietario autorizó integrar técnicamente 1.2 con sus validaciones físicas pendientes, ejecutar solo 1.3, usar el formato hexadecimal de D1 sin alias históricos y alinear los casos de respaldo de la suite heredada con la confirmación de conflictos y descartes.
++
++JavaScript clásico carga el repositorio D1 y las preferencias D2. Las acciones sobre biblioteca y playlists guardan una copia antes de publicar el resultado. El repositorio protege el original inválido o futuro, permite copiar el texto original desde Respaldo, informa el fallo de almacenamiento y coteja el valor de partida antes de escribir. La aplicación combina guardado diferido e inmediato, conserva el BPM musical persistente frente al BPM de catálogo y reintenta al ocultar o salir si hay un guardado pendiente. D2 conserva la pestaña inicial, cuatro perfiles, once categorías, patrones por compás y el resto de campos en su propia clave.
++
++Q0 · 46 unitarios por descubrimiento, 29 por el script fijo de npm, 42 pruebas Chromium y 40 aprobadas en WebKit Windows con dos omisiones. Q2 y Q3 se verificaron en el alcance de 1.3 con datos sintéticos, fallos inyectados y recargas. La caracterización histórica y el rojo reproducido por cuota precedieron a los cambios de producto. Los comandos, límites de concurrencia, validaciones pendientes y comparaciones de JSON están en [la evidencia de 1.3](evidence/1.3/README.md).
++
++1.3 queda **En revisión independiente**. La aceptación corresponde al propietario. Las validaciones físicas de 1.2 siguen pendientes. Actualizador aplazado, Anime.js sin integrar y 1.4 pendiente. Sin staging, commit ni push.

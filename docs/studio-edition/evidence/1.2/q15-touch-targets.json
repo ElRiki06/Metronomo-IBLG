@@ -1,0 +1,106 @@
+{
+  "metro": [
+    {
+      "name": "−5",
+      "width": 56,
+      "height": 42
+    },
+    {
+      "name": "−1",
+      "width": 56,
+      "height": 42
+    },
+    {
+      "name": "Escribir BPM",
+      "width": 56,
+      "height": 42
+    },
+    {
+      "name": "+1",
+      "width": 56,
+      "height": 42
+    },
+    {
+      "name": "+5",
+      "width": 56,
+      "height": 42
+    },
+    {
+      "name": "TAP",
+      "width": 171,
+      "height": 92
+    },
+    {
+      "name": "▶ Iniciar",
+      "width": 167,
+      "height": 92
+    },
+    {
+      "name": "Detectar BPM Analiza un MP3 o busca el BPM de un video ›",
+      "width": 358,
+      "height": 70
+    },
+    {
+      "name": "+ Guardar este tempo en la biblioteca",
+      "width": 286.33,
+      "height": 40
+    },
+    {
+      "name": "⏱Metrónomo",
+      "width": 130,
+      "height": 57
+    },
+    {
+      "name": "♫Biblioteca",
+      "width": 130,
+      "height": 57
+    },
+    {
+      "name": "☰Playlists",
+      "width": 130,
+      "height": 57
+    }
+  ],
+  "library": [
+    {
+      "name": "Respaldo",
+      "width": 86.77,
+      "height": 35
+    },
+    {
+      "name": "+ Canción",
+      "width": 89.75,
+      "height": 35
+    },
+    {
+      "name": "Opciones",
+      "width": 34,
+      "height": 36
+    },
+    {
+      "name": "Opciones",
+      "width": 34,
+      "height": 36
+    },
+    {
+      "name": "Opciones",
+      "width": 34,
+      "height": 36
+    },
+    {
+      "name": "⏱Metrónomo",
+      "width": 130,
+      "height": 57
+    },
+    {
+      "name": "♫Biblioteca",
+      "width": 130,
+      "height": 57
+    },
+    {
+      "name": "☰Playlists",
+      "width": 130,
+      "height": 57
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "#app": {
+    "x": 0,
+    "y": 0,
+    "width": 390,
+    "height": 844,
+    "scrollWidth": 390,
+    "clientWidth": 390
+  },
+  "#main": {
+    "x": 0,
+    "y": 0,
+    "width": 390,
+    "height": 786,
+    "scrollWidth": 390,
+    "clientWidth": 390
+  },
+  ".view.active": {
+    "x": 16,
+    "y": 14,
+    "width": 358,
+    "height": 765.59,
+    "scrollWidth": 358,
+    "clientWidth": 358
+  },
+  ".now": {
+    "x": 16,
+    "y": 14,
+    "width": 358,
+    "height": 48,
+    "scrollWidth": 358,
+    "clientWidth": 358
+  },
+  ".wheel-wrap": {
+    "x": 50.7,
+    "y": 68,
+    "width": 288.59,
+    "height": 288.59,
+    "scrollWidth": 289,
+    "clientWidth": 289
+  },
+  ".step-row": {
+    "x": 16,
+    "y": 364.59,
+    "width": 358,
+    "height": 42,
+    "scrollWidth": 358,
+    "clientWidth": 358
+  },
+  ".beats": {
+    "x": 16,
+    "y": 416.59,
+    "width": 358,
+    "height": 22,
+    "scrollWidth": 358,
+    "clientWidth": 358
+  },
+  ".main-actions": {
+    "x": 16,
+    "y": 495.59,
+    "width": 358,
+    "height": 92,
+    "scrollWidth": 358,
+    "clientWidth": 358
+  },
+  "#nav": {
+    "x": 0,
+    "y": 786,
+    "width": 390,
+    "height": 58,
+    "scrollWidth": 390,
+    "clientWidth": 390
+  },
+  "viewport": {
+    "width": 390,
+    "height": 844
+  }
+}

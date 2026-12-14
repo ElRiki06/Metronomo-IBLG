@@ -1,0 +1,386 @@
+diff --git a/www/css/base.css b/www/css/base.css
+index fb805d6..895a7df 100644
+--- a/www/css/base.css
++++ b/www/css/base.css
+@@ -261,7 +261,16 @@ h6 {
+   }
+ }
+ 
++.opts-row {
++  flex-wrap: wrap;
++}
++
+ /* Move the few inherited literal colors onto the approved token roles. */
++.step:active,
++.step.edit:active {
++  color: var(--text-on-action);
++}
++
+ .btn.primary,
+ .btn-tap:active,
+ .btn-tap.pulse,
+diff --git a/tests/playlists.browser.cjs b/tests/playlists.browser.cjs
+index 65f3bf6..59be025 100644
+--- a/tests/playlists.browser.cjs
++++ b/tests/playlists.browser.cjs
+@@ -9,7 +9,7 @@ const { readFile } = require('node:fs/promises');
+ const path = require('node:path');
+ const playwright = require(process.env.SETLIST_PLAYWRIGHT || 'playwright');
+ const root = path.resolve(__dirname, '../www');
+-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
++const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.woff2': 'font/woff2' };
+ const sample = [
+   { id: 'luz', title: 'Luz de domingo', artist: 'Los Ríos', bpm: 96, beats: 4 },
+   { id: 'ruta', title: 'Ruta al sur', artist: 'Mar de Fondo', bpm: 132, beats: 3 },
+@@ -39,8 +39,12 @@ after(async () => { await browser?.close(); if (server?.listening) await new Pro
+ 
+ async function session(t, data = options, contextOptions = {}, setup) {
+   const viewport = { width: 390, height: 844 };
+-  const context = await browser.newContext({ ...playwright.devices['iPhone 14'], viewport, screen: viewport, ...contextOptions });
++  const context = await browser.newContext({
++    ...playwright.devices['iPhone 14'], viewport, screen: viewport, ...contextOptions, serviceWorkers: 'block'
++  });
+   t.after(() => context.close());
++  await context.route('**/*', route =>
++    new URL(route.request().url()).origin === url ? route.continue() : route.abort());
+   await context.addInitScript(({ key, data }) => {
+     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data));
+   }, { key, data });
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+index 94fce74..372ad7d 100644
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -2,13 +2,14 @@
+ 
+ const assert = require('node:assert/strict');
+ const { createServer } = require('node:http');
+-const { mkdir, readFile, writeFile } = require('node:fs/promises');
++const { mkdir, readFile } = require('node:fs/promises');
+ const path = require('node:path');
+ const { test, before, after } = require('node:test');
+ const playwright = require(process.env.SETLIST_PLAYWRIGHT || 'playwright');
+ 
+ const root = path.resolve(__dirname, '../www');
+ const evidence = path.resolve(__dirname, '../docs/studio-edition/evidence/1.2');
++const engine = process.env.SETLIST_ENGINE || 'chromium';
+ const mime = {
+   '.html': 'text/html; charset=utf-8',
+   '.js': 'text/javascript; charset=utf-8',
+@@ -64,7 +65,6 @@ before(async () => {
+     server.listen(0, '127.0.0.1', resolve);
+   });
+   origin = `http://127.0.0.1:${server.address().port}`;
+-  const engine = process.env.SETLIST_ENGINE || 'chromium';
+   browser = await playwright[engine].launch(process.env.SETLIST_CHROME ? { channel: 'chrome' } : {});
+ });
+ 
+@@ -74,7 +74,7 @@ after(async () => {
+ });
+ 
+ async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = false, blockIcons = false) {
+-  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1 });
++  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1, serviceWorkers: 'block' });
+   t.after(() => context.close());
+   await context.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), {
+     key: storageKey,
+@@ -83,17 +83,23 @@ async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = f
+   const page = await context.newPage();
+   page.setDefaultTimeout(2500);
+   const externalRequests = [];
+-  page.on('request', request => {
++  context.on('request', request => {
+     if (new URL(request.url()).origin !== origin) externalRequests.push(request.url());
+   });
+-  await page.route('**/*', route => {
++  await context.route('**/*', route => {
+     if (new URL(route.request().url()).origin !== origin) return route.abort();
+     if (blockFonts && route.request().url().endsWith('.woff2')) return route.abort();
+     if (blockIcons && route.request().url().endsWith('/ui/icons.js')) return route.abort();
+     return route.continue();
+   });
++  const fontResponses = [];
++  context.on('response', response => {
++    if (response.request().resourceType() === 'font' && response.ok()) {
++      fontResponses.push(new URL(response.url()).pathname);
++    }
++  });
+   await page.goto(origin, { waitUntil: 'networkidle' });
+-  return { page, externalRequests };
++  return { page, externalRequests, fontResponses };
+ }
+ 
+ async function capture(page, name) {
+@@ -107,6 +113,31 @@ async function capture(page, name) {
+   });
+ }
+ 
++async function measureFonts(page) {
++  return page.evaluate(async () => {
++    const sample = 'Metrónomo — compás 1234567890 Wmi';
++    const family = getComputedStyle(document.body).fontFamily;
++    const fallback = family.replace(/^["']?Nunito["']?,\s*/i, '');
++    const widths = document.createElement('canvas').getContext('2d');
++    const measure = (weight, families) => {
++      widths.font = `${weight} 48px ${families}`;
++      return widths.measureText(sample).width;
++    };
++    const faces = [...document.fonts].filter(face => face.family.replace(/["']/g, '') === 'Nunito');
++    return Promise.all([500, 700, 800].map(async weight => {
++      const face = faces.filter(candidate => candidate.weight === String(weight) && candidate.style === 'normal');
++      await document.fonts.load(`${weight} 48px Nunito`, sample).catch(() => {});
++      return {
++        weight,
++        statuses: face.map(candidate => candidate.status),
++        actual: measure(weight, family),
++        fallback: measure(weight, fallback),
++        nunito: measure(weight, 'Nunito, monospace')
++      };
++    }));
++  });
++}
++
+ async function layout(page) {
+   return page.evaluate(() => {
+     const selectors = ['#app', '#main', '.view.active', '.now', '.wheel-wrap', '.step-row', '.beats', '.main-actions', '#nav'];
+@@ -123,6 +154,15 @@ async function layout(page) {
+     }
+     result.viewport = { width: innerWidth, height: innerHeight };
+     result.documentScrollWidth = document.documentElement.scrollWidth;
++    result.clippedControls = [...document.querySelectorAll('.view.active button, .view.active select, #nav button')]
++      .filter(element => element.getClientRects().length > 0)
++      .filter(element => {
++        const rect = element.getBoundingClientRect();
++        const bounds = element.closest('#main') || document.documentElement;
++        const left = bounds.getBoundingClientRect().left + bounds.clientLeft;
++        return rect.left < left - 1 || rect.right > left + bounds.clientWidth + 1;
++      })
++      .map(element => element.id || element.textContent.trim());
+     return result;
+   });
+ }
+@@ -141,19 +181,20 @@ test('captura las pantallas de referencia del estado heredado', async t => {
+ });
+ 
+ test('el shell renderiza Black & Mint y Nunito local en los tres pesos aprobados', async t => {
+-  const { page, externalRequests } = await openApp(t);
+-  await page.evaluate(() => document.fonts.ready);
++  const { page, externalRequests, fontResponses } = await openApp(t);
++  for (const result of await measureFonts(page)) {
++    assert.deepEqual(result.statuses, ['loaded'], `Nunito ${result.weight}`);
++    assert.equal(result.actual, result.nunito, `Nunito ${result.weight} supplies the measured glyphs`);
++    assert.notEqual(result.actual, result.fallback, `Nunito ${result.weight} differs from system fallback`);
++    assert.ok(fontResponses.includes(`/assets/fonts/nunito-latin-${result.weight}-normal.woff2`));
++  }
+   const rendered = await page.evaluate(() => ({
+     background: getComputedStyle(document.body).backgroundColor,
+-    fontFamily: getComputedStyle(document.body).fontFamily,
+-    fontChecks: [500, 700, 800].map(weight => document.fonts.check(`${weight} 16px Nunito`)),
+     actionBackground: getComputedStyle(document.querySelector('#btn-play')).backgroundColor,
+     actionText: getComputedStyle(document.querySelector('#btn-play')).color,
+     functionalBorder: getComputedStyle(document.querySelector('.step')).borderTopColor
+   }));
+   assert.equal(rendered.background, 'rgb(5, 6, 6)');
+-  assert.match(rendered.fontFamily, /Nunito/);
+-  assert.deepEqual(rendered.fontChecks, [true, true, true]);
+   assert.equal(rendered.actionBackground, 'rgb(80, 227, 178)');
+   assert.equal(rendered.actionText, 'rgb(5, 6, 6)');
+   assert.equal(rendered.functionalBorder, 'rgb(161, 171, 166)');
+@@ -214,9 +255,13 @@ test('el helper crea iconos Lucide con color heredado y nombre accesible context
+ });
+ 
+ test('la carga sin fuentes conserva el fallback local del sistema', async t => {
+-  const { page, externalRequests } = await openApp(t, undefined, true);
+-  const fontFamily = await page.locator('body').evaluate(element => getComputedStyle(element).fontFamily);
+-  assert.match(fontFamily, /system-ui|sans-serif/i);
++  const { page, externalRequests, fontResponses } = await openApp(t, undefined, true);
++  for (const result of await measureFonts(page)) {
++    assert.deepEqual(result.statuses, ['error'], `blocked Nunito ${result.weight}`);
++    assert.equal(result.actual, result.fallback, `system fallback supplies glyphs at ${result.weight}`);
++    assert.ok(result.actual > 0);
++  }
++  assert.deepEqual(fontResponses, []);
+   assert.deepEqual(externalRequests, []);
+ });
+ 
+@@ -244,6 +289,71 @@ test('el foco de teclado queda visible en un control nativo', async t => {
+   assert.ok(focused.width > 0);
+ });
+ 
++test('los pasos del metrónomo siguen siendo legibles mientras se pulsan', async t => {
++  const { page } = await openApp(t);
++  for (const selector of ['.step:not(.edit)', '.step.edit']) {
++    const step = page.locator(selector).first();
++    await step.hover();
++    await page.mouse.down();
++    const [foreground, background] = await step.evaluate(element => {
++      const style = getComputedStyle(element);
++      return [style.color, style.backgroundColor];
++    });
++    await capture(page, selector === '.step.edit' ? 'step-edit-pressed' : 'step-pressed');
++    await page.mouse.up();
++    t.diagnostic(`${selector} pressed: ${contrast(foreground, background).toFixed(2)}:1`);
++    assert.ok(contrast(foreground, background) >= 4.5,
++      `${selector} pressed: ${contrast(foreground, background).toFixed(2)}:1`);
++  }
++});
++
++function contrast(first, second) {
++  const luminance = color => color.match(/\d+/g).slice(0, 3)
++    .map(channel => Number(channel) / 255)
++    .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
++    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
++  const levels = [luminance(first), luminance(second)].sort((a, b) => b - a);
++  return (levels[0] + 0.05) / (levels[1] + 0.05);
++}
++
++test('contraste de transporte, pulsos, estado de navegación, bordes y foco', async t => {
++  const { page } = await openApp(t);
++  await page.keyboard.press('Tab');
++  const pairs = await page.evaluate(() => {
++    const element = selector => document.querySelector(selector);
++    const style = selector => getComputedStyle(element(selector));
++    const color = (selector, property) => style(selector)[property];
++    const canvas = color('body', 'backgroundColor');
++    const dot = '#beats .dot:not(.first)';
++    const first = '#beats .dot.first';
++    const raised = color(dot, 'backgroundColor');
++    const nav = color('#nav', 'backgroundColor');
++    const play = color('#btn-play', 'backgroundColor');
++    const playText = color('#btn-play', 'color');
++    // Set only the view states so the palette can be measured without an audio device.
++    for (const selector of ['#btn-play', dot, first]) element(selector).classList.add('on');
++    element('#btn-tap').classList.add('pulse');
++    return [
++      ['play text', playText, play, 3],
++      ['stop text', color('#btn-play', 'color'), color('#btn-play', 'backgroundColor'), 3],
++      ['stop surface', color('#btn-play', 'backgroundColor'), canvas, 3],
++      ['tap pulse text', color('#btn-tap', 'color'), color('#btn-tap', 'backgroundColor'), 3],
++      ['beat fill', color(dot, 'backgroundColor'), raised, 3],
++      ['first beat fill', color(first, 'backgroundColor'), raised, 3],
++      ['navigation active text', color('.nav-btn.active', 'color'), nav, 4.5],
++      ['navigation default text', color('.nav-btn:not(.active)', 'color'), nav, 4.5],
++      ['step functional border', color('.step', 'borderTopColor'), canvas, 3],
++      ['select functional border', color('#sel-beats', 'borderTopColor'), canvas, 3],
++      ['step focus ring', color(':focus', 'outlineColor'), canvas, 3]
++    ];
++  });
++  for (const [name, foreground, background, minimum] of pairs) {
++    const ratio = contrast(foreground, background);
++    t.diagnostic(`${name}: ${ratio.toFixed(2)}:1`);
++    assert.ok(ratio >= minimum, name);
++  }
++});
++
+ test('los viewports Q15 mantienen las dimensiones de estructura del corte anterior', async t => {
+   const { page } = await openApp(t);
+   const observed = [];
+@@ -254,17 +364,17 @@ test('los viewports Q15 mantienen las dimensiones de estructura del corte anteri
+       `document does not scroll horizontally at ${JSON.stringify(viewport)}`);
+     assert.equal(view['.view.active'].scrollWidth <= view['.view.active'].clientWidth, true,
+       `active screen does not scroll horizontally at ${JSON.stringify(viewport)}`);
++    assert.ok(view['#main'].scrollWidth <= view['#main'].clientWidth, `main clips at ${viewport.width}px`);
++    assert.deepEqual(view.clippedControls, [], `controls clipped at ${viewport.width}px`);
+     observed.push(view);
+   }
+-  await mkdir(evidence, { recursive: true });
+-  await writeFile(path.join(evidence, 'after-q15-layouts.json'), `${JSON.stringify(observed, null, 2)}\n`);
+-  if (process.env.SETLIST_CAPTURE_PHASE === 'before') {
+-    await writeFile(path.join(evidence, 'before-layout-390x844.json'), `${JSON.stringify(observed[2], null, 2)}\n`);
+-    await writeFile(path.join(evidence, 'before-q15-layouts.json'), `${JSON.stringify(observed, null, 2)}\n`);
+-  } else {
++  {
+     let baseline;
+     try {
+-      baseline = JSON.parse(await readFile(path.join(evidence, 'before-q15-layouts.json'), 'utf8'));
++      const baselineFile = engine === 'webkit' && process.platform === 'win32'
++        ? 'before-q15-layouts-webkit-win.json'
++        : 'before-q15-layouts.json';
++      baseline = JSON.parse(await readFile(path.join(evidence, baselineFile), 'utf8'));
+     } catch (error) {
+       assert.fail(`Q15 baseline must be captured before applying tokens (${error.code})`);
+     }
+@@ -272,7 +382,8 @@ test('los viewports Q15 mantienen las dimensiones de estructura del corte anteri
+     const differences = [];
+     const intrinsicContentHeightChanges = [];
+     for (let index = 0; index < baseline.length; index++) {
+-      for (const selector of Object.keys(baseline[index])) {
++      assert.deepEqual(observed[index].viewport, baseline[index].viewport);
++      for (const selector of Object.keys(baseline[index]).filter(key => key.startsWith('#') || key.startsWith('.'))) {
+         const before = baseline[index][selector];
+         const after = observed[index][selector];
+         assert.ok(after, `${selector} remains present at ${JSON.stringify(viewportSet[index])}`);
+@@ -313,27 +424,43 @@ test('Q15 registra objetivos heredados de Metro y Biblioteca', async t => {
+   const measurements = { metro: await collect() };
+   await page.locator('[data-tab="library"]').click();
+   measurements.library = await collect();
+-  await mkdir(evidence, { recursive: true });
+-  await writeFile(path.join(evidence, 'q15-touch-targets.json'), `${JSON.stringify(measurements, null, 2)}\n`);
+   const belowWcagMinimum = Object.entries(measurements).flatMap(([view, targets]) =>
+     targets.filter(target => target.width < 24 || target.height < 24)
+       .map(target => `${view}: ${target.name} ${target.width}x${target.height}`));
+   assert.deepEqual(belowWcagMinimum, []);
+ });
+ 
+-test('texto al 200% y título largo no generan scroll horizontal nuevo', async t => {
++test('a 320px el título largo del metrónomo conserva el texto y su elipsis heredada', async t => {
+   const { page } = await openApp(t);
+   await page.locator('[data-tab="playlists"]').click();
+   await page.locator('.pl-card').first().click();
+   await page.getByRole('button', { name: 'Abrir en metrónomo' }).click();
+-  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+-  const measurement = await page.evaluate(() => ({
+-    viewport: document.documentElement.clientWidth,
+-    document: document.documentElement.scrollWidth,
+-    main: document.querySelector('#main').scrollWidth,
+-    visibleTitle: document.querySelector('#now-title').textContent
++  await page.setViewportSize({ width: 320, height: 568 });
++  const title = await page.locator('#now-title').evaluate(element => ({
++    text: element.textContent,
++    clipped: element.scrollWidth > element.clientWidth,
++    overflow: getComputedStyle(element).textOverflow
+   }));
+-  assert.equal(measurement.document <= measurement.viewport, true);
+-  assert.equal(measurement.visibleTitle.length, longTitle.length);
+-  assert.equal(measurement.main <= measurement.viewport, true);
++  assert.deepEqual(title, { text: longTitle, clipped: true, overflow: 'ellipsis' });
++  const measured = await layout(page);
++  assert.ok(measured['#main'].scrollWidth <= measured['#main'].clientWidth);
++  assert.deepEqual(measured.clippedControls, []);
++});
++
++test('las opciones de Metro no invaden el borde con texto CSS duplicado', async t => {
++  const { page } = await openApp(t, { width: 320, height: 568 });
++  const sizes = await page.locator('.opts-row').evaluate(row => {
++    const elements = [row, ...row.querySelectorAll('*')];
++    const sizes = elements.map(element => [element, parseFloat(getComputedStyle(element).fontSize)]);
++    for (const [element, size] of sizes) element.style.fontSize = `${size * 2}px`;
++    const last = row.querySelector('.switch');
++    return {
++      doubled: parseFloat(getComputedStyle(last).fontSize) === sizes.find(([element]) => element === last)[1] * 2,
++      optionsRight: last.getBoundingClientRect().right,
++      mainRight: document.querySelector('#main').getBoundingClientRect().right
++    };
++  });
++  assert.equal(sizes.doubled, true);
++  assert.ok(sizes.optionsRight <= sizes.mainRight,
++    `last option ends at ${sizes.optionsRight}px, main ends at ${sizes.mainRight}px`);
+ });
+diff --git a/docs/studio-edition/evidence/1.2/before-q15-layouts-webkit-win.json b/docs/studio-edition/evidence/1.2/before-q15-layouts-webkit-win.json
+new file mode 100644
+index 0000000..d1d88d7
+--- /dev/null
++++ b/docs/studio-edition/evidence/1.2/before-q15-layouts-webkit-win.json
+@@ -0,0 +1,13 @@
++[
++  {"#app":{"x":0,"y":0,"width":320,"height":568},"#main":{"x":0,"y":0,"width":320,"height":510},".view.active":{"x":16,"y":14,"width":288,"height":690.34},".now":{"x":16,"y":14,"width":288,"height":48},".wheel-wrap":{"x":67.2,"y":68,"width":185.59,"height":185.59},".step-row":{"x":16,"y":261.59,"width":288,"height":42},".beats":{"x":16,"y":313.59,"width":288,"height":22},".main-actions":{"x":16,"y":400.59,"width":288,"height":78},"#nav":{"x":0,"y":510,"width":320,"height":58},"viewport":{"width":320,"height":568}},
++  {"#app":{"x":0,"y":0,"width":360,"height":740},"#main":{"x":0,"y":0,"width":360,"height":682},".view.active":{"x":16,"y":14,"width":328,"height":765.14},".now":{"x":16,"y":14,"width":328,"height":48},".wheel-wrap":{"x":46.8,"y":68,"width":266.39,"height":266.39},".step-row":{"x":16,"y":342.39,"width":328,"height":42},".beats":{"x":16,"y":394.39,"width":328,"height":22},".main-actions":{"x":16,"y":481.39,"width":328,"height":92},"#nav":{"x":0,"y":682,"width":360,"height":58},"viewport":{"width":360,"height":740}},
++  {"#app":{"x":0,"y":0,"width":390,"height":844},"#main":{"x":0,"y":0,"width":390,"height":786},".view.active":{"x":16,"y":14,"width":358,"height":773.59},".now":{"x":16,"y":14,"width":358,"height":48},".wheel-wrap":{"x":50.7,"y":68,"width":288.59,"height":288.59},".step-row":{"x":16,"y":364.59,"width":358,"height":42},".beats":{"x":16,"y":416.59,"width":358,"height":22},".main-actions":{"x":16,"y":503.59,"width":358,"height":92},"#nav":{"x":0,"y":786,"width":390,"height":58},"viewport":{"width":390,"height":844}},
++  {"#app":{"x":0,"y":0,"width":568,"height":320},"#main":{"x":0,"y":0,"width":568,"height":262},".view.active":{"x":24,"y":14,"width":520,"height":701},".now":{"x":24,"y":14,"width":520,"height":48},".wheel-wrap":{"x":169,"y":68,"width":230,"height":230},".step-row":{"x":24,"y":306,"width":520,"height":42},".beats":{"x":24,"y":358,"width":520,"height":22},".main-actions":{"x":24,"y":445,"width":520,"height":78},"#nav":{"x":0,"y":262,"width":568,"height":58},"viewport":{"width":568,"height":320}},
++  {"#app":{"x":0,"y":0,"width":599,"height":900},"#main":{"x":0,"y":0,"width":599,"height":842},".view.active":{"x":39.5,"y":14,"width":520,"height":785},".now":{"x":39.5,"y":14,"width":520,"height":48},".wheel-wrap":{"x":149.5,"y":68,"width":300,"height":300},".step-row":{"x":39.5,"y":376,"width":520,"height":42},".beats":{"x":39.5,"y":428,"width":520,"height":22},".main-actions":{"x":39.5,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":842,"width":599,"height":58},"viewport":{"width":599,"height":900}},
++  {"#app":{"x":0,"y":0,"width":600,"height":900},"#main":{"x":0,"y":0,"width":600,"height":842},".view.active":{"x":40,"y":14,"width":520,"height":785},".now":{"x":40,"y":14,"width":520,"height":48},".wheel-wrap":{"x":150,"y":68,"width":300,"height":300},".step-row":{"x":40,"y":376,"width":520,"height":42},".beats":{"x":40,"y":428,"width":520,"height":22},".main-actions":{"x":40,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":842,"width":600,"height":58},"viewport":{"width":600,"height":900}},
++  {"#app":{"x":0,"y":0,"width":839,"height":900},"#main":{"x":0,"y":0,"width":839,"height":842},".view.active":{"x":159.5,"y":14,"width":520,"height":785},".now":{"x":159.5,"y":14,"width":520,"height":48},".wheel-wrap":{"x":269.5,"y":68,"width":300,"height":300},".step-row":{"x":159.5,"y":376,"width":520,"height":42},".beats":{"x":159.5,"y":428,"width":520,"height":22},".main-actions":{"x":159.5,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":842,"width":839,"height":58},"viewport":{"width":839,"height":900}},
++  {"#app":{"x":0,"y":0,"width":840,"height":900},"#main":{"x":0,"y":0,"width":840,"height":842},".view.active":{"x":160,"y":14,"width":520,"height":785},".now":{"x":160,"y":14,"width":520,"height":48},".wheel-wrap":{"x":270,"y":68,"width":300,"height":300},".step-row":{"x":160,"y":376,"width":520,"height":42},".beats":{"x":160,"y":428,"width":520,"height":22},".main-actions":{"x":160,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":842,"width":840,"height":58},"viewport":{"width":840,"height":900}},
++  {"#app":{"x":0,"y":0,"width":768,"height":1024},"#main":{"x":0,"y":0,"width":768,"height":966},".view.active":{"x":124,"y":14,"width":520,"height":785},".now":{"x":124,"y":14,"width":520,"height":48},".wheel-wrap":{"x":234,"y":68,"width":300,"height":300},".step-row":{"x":124,"y":376,"width":520,"height":42},".beats":{"x":124,"y":428,"width":520,"height":22},".main-actions":{"x":124,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":966,"width":768,"height":58},"viewport":{"width":768,"height":1024}},
++  {"#app":{"x":0,"y":0,"width":1024,"height":768},"#main":{"x":0,"y":0,"width":1024,"height":710},".view.active":{"x":252,"y":14,"width":520,"height":785},".now":{"x":252,"y":14,"width":520,"height":48},".wheel-wrap":{"x":362,"y":68,"width":300,"height":300},".step-row":{"x":252,"y":376,"width":520,"height":42},".beats":{"x":252,"y":428,"width":520,"height":22},".main-actions":{"x":252,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":710,"width":1024,"height":58},"viewport":{"width":1024,"height":768}},
++  {"#app":{"x":0,"y":0,"width":1440,"height":900},"#main":{"x":0,"y":0,"width":1440,"height":842},".view.active":{"x":460,"y":14,"width":520,"height":785},".now":{"x":460,"y":14,"width":520,"height":48},".wheel-wrap":{"x":570,"y":68,"width":300,"height":300},".step-row":{"x":460,"y":376,"width":520,"height":42},".beats":{"x":460,"y":428,"width":520,"height":22},".main-actions":{"x":460,"y":515,"width":520,"height":92},"#nav":{"x":0,"y":842,"width":1440,"height":58},"viewport":{"width":1440,"height":900}}
++]

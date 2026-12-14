@@ -1,0 +1,97 @@
+/* Setlist Tempo Studio Edition · Black & Mint */
+
+/* 1. Primitives: approved values and reusable scales. */
+:root {
+  --black: #050606;
+  --ink-1: #101413;
+  --ink-2: #191F1C;
+  --mint-1: #50E3B2;
+  --mint-2: #8AF5D0;
+  --white: #F4F7F5;
+  --gray: #A1ABA6;
+  --line-1: #2A332E;
+  --rose: #FF647C;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --font-family-sans: "Nunito", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --weight-medium: 500;
+  --weight-bold: 700;
+  --weight-extra-bold: 800;
+  --type-display: 7rem;
+  --line-display: 7.25rem;
+  --type-title: 1.75rem;
+  --line-title: 2.125rem;
+  --type-section: 1.25rem;
+  --line-section: 1.625rem;
+  --type-button: 1rem;
+  --line-button: 1.25rem;
+  --type-button-compact: 0.9375rem;
+  --type-body: 0.9375rem;
+  --line-body: 1.375rem;
+  --type-meta: 0.8125rem;
+  --line-meta: 1.125rem;
+  --type-meta-compact: 0.75rem;
+  --line-meta-compact: 1rem;
+
+  --radius-control: 0.875rem;
+  --radius-row: 1rem;
+  --radius-sheet: 1.25rem;
+  --radius-round: 50%;
+  --icon-sm: 1.25rem;
+  --icon-md: 1.5rem;
+  --icon-lg: 2rem;
+  --focus-width: 3px;
+  --focus-offset: 2px;
+  --state-duration: 120ms;
+}
+
+/* 2. Semantic tokens: purpose aliases only. */
+:root {
+  --canvas: var(--black);
+  --surface: var(--ink-1);
+  --raised: var(--ink-2);
+  --action: var(--mint-1);
+  --focus: var(--mint-2);
+  --text: var(--white);
+  --muted: var(--gray);
+  --divider: var(--line-1);
+  --danger: var(--rose);
+  --border-functional: var(--muted);
+  --text-on-action: var(--black);
+  --font-body: var(--font-family-sans);
+}
+
+/* 3. Component tokens: component states map back to semantic roles. */
+:root {
+  --button-primary-bg: var(--action);
+  --button-primary-fg: var(--text-on-action);
+  --button-primary-hover-bg: var(--focus);
+  --button-secondary-bg: var(--raised);
+  --button-secondary-fg: var(--text);
+  --button-secondary-hover-bg: var(--surface);
+  --button-danger-bg: var(--danger);
+  --button-danger-fg: var(--black);
+  --button-danger-hover-bg: var(--danger);
+  --button-disabled-opacity: 0.48;
+  --button-active-opacity: 0.78;
+  --button-radius: var(--radius-control);
+  --button-min-size: 3rem;
+
+  --input-bg: var(--surface);
+  --input-fg: var(--text);
+  --input-border: var(--border-functional);
+  --input-focus-ring: var(--focus);
+  --input-radius: var(--radius-control);
+
+  --row-bg: var(--surface);
+  --row-raised-bg: var(--raised);
+  --row-border: var(--divider);
+  --row-min-size: 3.75rem;
+}

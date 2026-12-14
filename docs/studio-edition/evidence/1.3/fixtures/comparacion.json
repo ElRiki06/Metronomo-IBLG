@@ -1,0 +1,16 @@
+{
+  "historicoIdentico": true,
+  "legado": {
+    "conflictos": 1,
+    "referenciasAusentes": 1,
+    "listasAgregadas": 1
+  },
+  "reimportacion": {
+    "agregadas": 0,
+    "omitidas": 4
+  },
+  "cuota": {
+    "reason": "quota",
+    "bytesPreserved": true
+  }
+}

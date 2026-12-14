@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0e1014">
+<meta name="theme-color" content="#050606">
 <title>Setlist Tempo</title>
+<link rel="stylesheet" href="css/tokens.css">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
 </head>
 <body>
 <div id="app">
@@ -289,8 +291,21 @@
 <div id="toast" class="toast" role="status"></div>
 <div id="pl-status" class="sr-only" role="status"></div>
 
+<script src="ui/icons.js"></script>
 <script src="playlist-drag.js"></script>
+<script src="core/data.js"></script>
+<script src="core/preferences.js"></script>
+<script src="ui/motion.js"></script>
+<script src="ui/feedback.js"></script>
 <script src="app.js"></script>
+<script>
+(function () {
+  var preferences = window.SetlistTempo && window.SetlistTempo.preferences;
+  if (!preferences) return;
+  if (window.SetlistMotion) window.SetlistMotion.refresh(preferences);
+  if (window.SetlistFeedback) window.SetlistFeedback.refresh(preferences);
+})();
+</script>
 <script src="bpm/analysis.js"></script>
 <script src="bpm/youtube-url.js"></script>
 <script src="bpm/youtube.js"></script>

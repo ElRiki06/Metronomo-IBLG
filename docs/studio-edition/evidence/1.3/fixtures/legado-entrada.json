@@ -1,0 +1,30 @@
+{
+  "songs": [
+    {
+      "id": "__proto__",
+      "title": "Edición entrante",
+      "artist": "Grupo sintético",
+      "bpm": 96,
+      "beats": 4,
+      "notes": "Uno\nDos",
+      "created": 123
+    }
+  ],
+  "playlists": [
+    {
+      "id": "otra",
+      "name": "Ensayo sintético",
+      "songIds": [
+        "constructor",
+        "ausente",
+        "__proto__",
+        "constructor"
+      ],
+      "appearance": {
+        "color": "1a2b3c",
+        "icon": "mic",
+        "html": "<b>ignorado</b>"
+      }
+    }
+  ]
+}

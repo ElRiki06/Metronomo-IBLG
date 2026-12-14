@@ -1,0 +1,367 @@
+/* Nunito is bundled with the app so this base layer works offline. */
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/nunito-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/fonts/nunito-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Nunito";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("../assets/fonts/nunito-latin-800-normal.woff2") format("woff2");
+}
+
+html,
+body {
+  font-family: var(--font-family-sans);
+}
+
+body {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-family-sans);
+  border-color: var(--border-functional);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-family-sans);
+}
+
+/* Type hierarchy for new Studio Edition components. */
+.studio-type-display {
+  font-size: var(--type-display);
+  font-weight: var(--weight-extra-bold);
+  line-height: var(--line-display);
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-type-title {
+  font-size: var(--type-title);
+  font-weight: var(--weight-extra-bold);
+  line-height: var(--line-title);
+}
+
+.studio-type-section {
+  font-size: var(--type-section);
+  font-weight: var(--weight-bold);
+  line-height: var(--line-section);
+}
+
+.studio-type-button {
+  font-size: var(--type-button);
+  font-weight: var(--weight-bold);
+  line-height: var(--line-button);
+}
+
+.studio-type-button-compact {
+  font-size: var(--type-button-compact);
+  font-weight: var(--weight-bold);
+  line-height: var(--line-button);
+}
+
+.studio-type-body {
+  font-size: var(--type-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-body);
+}
+
+.studio-type-meta {
+  font-size: var(--type-meta);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-meta);
+}
+
+.studio-type-meta-compact {
+  font-size: var(--type-meta-compact);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-meta-compact);
+}
+
+/* Spacing, surface, row and field primitives; legacy screen geometry stays local. */
+.studio-stack > * + * {
+  margin-top: var(--space-4);
+}
+
+.studio-inline > * + * {
+  margin-left: var(--space-2);
+}
+
+.studio-surface {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.studio-raised {
+  background: var(--raised);
+  border: 1px solid var(--border-functional);
+  color: var(--text);
+}
+
+.studio-row {
+  min-height: var(--row-min-size);
+  border-bottom: 1px solid var(--row-border);
+}
+
+.studio-divider {
+  border-color: var(--divider);
+}
+
+/* Keep ornamental separators subdued; controls keep the stronger functional edge. */
+#nav {
+  border-top-color: var(--divider);
+}
+
+.listbar,
+.row,
+.modal-card,
+.detect-status,
+.detect-empty,
+.toast {
+  border-color: var(--divider);
+}
+
+.w-ring,
+.w-hub {
+  stroke: var(--divider);
+}
+
+.dot {
+  border-color: var(--divider);
+}
+
+.check,
+.modal-card .check {
+  border-bottom-color: var(--divider);
+}
+
+.studio-control {
+  min-height: var(--button-min-size);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-functional);
+  border-radius: var(--button-radius);
+  font-family: var(--font-family-sans);
+  font-size: var(--type-button);
+  font-weight: var(--weight-bold);
+  line-height: var(--line-button);
+  touch-action: manipulation;
+  transition: background-color var(--state-duration) ease, opacity var(--state-duration) ease;
+}
+
+.studio-control-primary {
+  background: var(--button-primary-bg);
+  color: var(--button-primary-fg);
+}
+
+.studio-control-secondary {
+  background: var(--button-secondary-bg);
+  color: var(--button-secondary-fg);
+}
+
+.studio-control-danger {
+  background: var(--button-danger-bg);
+  color: var(--button-danger-fg);
+}
+
+.studio-control-primary:hover {
+  background: var(--button-primary-hover-bg);
+}
+
+.studio-control-secondary:hover {
+  background: var(--button-secondary-hover-bg);
+}
+
+.studio-control-danger:hover {
+  background: var(--button-danger-hover-bg);
+}
+
+.studio-control:active:not(:disabled) {
+  opacity: var(--button-active-opacity);
+}
+
+.studio-control:disabled {
+  cursor: default;
+  opacity: var(--button-disabled-opacity);
+}
+
+.studio-field {
+  display: block;
+  width: 100%;
+  min-height: var(--button-min-size);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--input-border);
+  border-radius: var(--input-radius);
+  background: var(--input-bg);
+  color: var(--input-fg);
+  font-family: var(--font-family-sans);
+  font-size: 1rem;
+}
+
+.studio-field:focus {
+  border-color: var(--input-focus-ring);
+}
+
+.studio-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+/* Preserve a visible fallback in WebViews without :focus-visible. */
+:focus,
+.modal-card:focus,
+.modal-card h3:focus,
+#view-playlists button:focus,
+#pl-undo button:focus,
+#modal-card :focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+@supports selector(:focus-visible) {
+  :focus:not(:focus-visible),
+  .modal-card:focus:not(:focus-visible),
+  .modal-card h3:focus:not(:focus-visible),
+  #view-playlists button:focus:not(:focus-visible),
+  #pl-undo button:focus:not(:focus-visible),
+  #modal-card :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  :focus-visible,
+  .modal-card:focus-visible,
+  .modal-card h3:focus-visible,
+  #view-playlists button:focus-visible,
+  #pl-undo button:focus-visible,
+  #modal-card :focus-visible {
+    outline: var(--focus-width) solid var(--focus);
+    outline-offset: var(--focus-offset);
+  }
+}
+
+.opts-row {
+  flex-wrap: wrap;
+}
+
+/* Move the few inherited literal colors onto the approved token roles. */
+.step:active,
+.step.edit:active {
+  color: var(--text-on-action);
+}
+
+.btn.primary,
+.btn-tap:active,
+.btn-tap.pulse,
+.btn-play {
+  color: var(--text-on-action);
+}
+
+.btn-play.on {
+  color: var(--button-danger-fg);
+}
+
+.dot.on {
+  background: var(--focus);
+  border-color: var(--focus);
+}
+
+.detect-entry-icon,
+.file-drop-icon,
+.detect-empty-icon,
+.yt-badge {
+  background: var(--raised);
+  color: var(--action);
+}
+
+.file-drop.has-file {
+  border-color: var(--border-functional);
+}
+
+.file-drop {
+  border-color: var(--border-functional);
+}
+
+.detect-error {
+  border-color: var(--danger);
+  background: var(--surface);
+  color: var(--danger);
+}
+
+.yt-input::placeholder {
+  color: var(--muted);
+}
+
+.yt-input:focus,
+.file-drop:focus-within {
+  border-color: var(--focus);
+  outline-color: var(--focus);
+}
+
+.download-link:focus-visible {
+  outline-color: var(--focus);
+}
+
+#view-playlists button:focus,
+#pl-undo button:focus,
+#modal-card :focus {
+  outline-color: var(--focus);
+}
+
+.modal-card:focus,
+.modal-card h3:focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+/* Opt-in motion primitive: keep animation on the compositor, away from layout. */
+.studio-motion-target {
+  transition-property: opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+.studio-motion-exit {
+  transition-property: opacity, transform;
+  transition-duration: 160ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+}
+
+.studio-motion-reorder {
+  transition-property: transform;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.6, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-control {
+    transition: none;
+  }
+
+  .studio-motion-target,
+  .studio-motion-exit,
+  .studio-motion-reorder {
+    transition-duration: 0s;
+  }
+}

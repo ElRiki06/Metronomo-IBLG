@@ -1,0 +1,3086 @@
+diff --git a/www/index.html b/www/index.html
+index bf29cac..a39550d 100644
+--- a/www/index.html
++++ b/www/index.html
+@@ -3,9 +3,11 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+-<meta name="theme-color" content="#0e1014">
++<meta name="theme-color" content="#050606">
+ <title>Setlist Tempo</title>
++<link rel="stylesheet" href="css/tokens.css">
+ <link rel="stylesheet" href="style.css">
++<link rel="stylesheet" href="css/base.css">
+ </head>
+ <body>
+ <div id="app">
+@@ -289,6 +291,7 @@
+ <div id="toast" class="toast" role="status"></div>
+ <div id="pl-status" class="sr-only" role="status"></div>
+ 
++<script src="ui/icons.js"></script>
+ <script src="playlist-drag.js"></script>
+ <script src="app.js"></script>
+ <script src="bpm/analysis.js"></script>
+diff --git a/www/style.css b/www/style.css
+index 96c12c2..8bd4564 100644
+--- a/www/style.css
++++ b/www/style.css
+@@ -1,13 +1,12 @@
+ :root {
+-  --bg: #0e1014;
+-  --s1: #171a21;
+-  --s2: #222733;
+-  --line: #2c3240;
+-  --tx: #eef0f4;
+-  --mu: #8d96a8;
+-  --ac: #ff7a45;
+-  --ac2: #4fe0c0;
+-  --danger: #ff5d6c;
++  --bg: var(--canvas);
++  --s1: var(--surface);
++  --s2: var(--raised);
++  --line: var(--border-functional);
++  --tx: var(--text);
++  --mu: var(--muted);
++  --ac: var(--action);
++  --ac2: var(--action);
+ }
+ * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+ html, body {
+diff --git a/www/css/tokens.css b/www/css/tokens.css
+new file mode 100644
+index 0000000..54cc7f0 100644
+--- /dev/null
++++ b/www/css/tokens.css
+@@ -0,0 +1,97 @@
++/* Setlist Tempo Studio Edition · Black & Mint */
++
++/* 1. Primitives: approved values and reusable scales. */
++:root {
++  --black: #050606;
++  --ink-1: #101413;
++  --ink-2: #191F1C;
++  --mint-1: #50E3B2;
++  --mint-2: #8AF5D0;
++  --white: #F4F7F5;
++  --gray: #A1ABA6;
++  --line-1: #2A332E;
++  --rose: #FF647C;
++
++  --space-1: 0.25rem;
++  --space-2: 0.5rem;
++  --space-3: 0.75rem;
++  --space-4: 1rem;
++  --space-5: 1.25rem;
++  --space-6: 1.5rem;
++  --space-8: 2rem;
++
++  --font-family-sans: "Nunito", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
++  --weight-medium: 500;
++  --weight-bold: 700;
++  --weight-extra-bold: 800;
++  --type-display: 7rem;
++  --line-display: 7.25rem;
++  --type-title: 1.75rem;
++  --line-title: 2.125rem;
++  --type-section: 1.25rem;
++  --line-section: 1.625rem;
++  --type-button: 1rem;
++  --line-button: 1.25rem;
++  --type-button-compact: 0.9375rem;
++  --type-body: 0.9375rem;
++  --line-body: 1.375rem;
++  --type-meta: 0.8125rem;
++  --line-meta: 1.125rem;
++  --type-meta-compact: 0.75rem;
++  --line-meta-compact: 1rem;
++
++  --radius-control: 0.875rem;
++  --radius-row: 1rem;
++  --radius-sheet: 1.25rem;
++  --radius-round: 50%;
++  --icon-sm: 1.25rem;
++  --icon-md: 1.5rem;
++  --icon-lg: 2rem;
++  --focus-width: 3px;
++  --focus-offset: 2px;
++  --state-duration: 120ms;
++}
++
++/* 2. Semantic tokens: purpose aliases only. */
++:root {
++  --canvas: var(--black);
++  --surface: var(--ink-1);
++  --raised: var(--ink-2);
++  --action: var(--mint-1);
++  --focus: var(--mint-2);
++  --text: var(--white);
++  --muted: var(--gray);
++  --divider: var(--line-1);
++  --danger: var(--rose);
++  --border-functional: var(--muted);
++  --text-on-action: var(--black);
++  --font-body: var(--font-family-sans);
++}
++
++/* 3. Component tokens: component states map back to semantic roles. */
++:root {
++  --button-primary-bg: var(--action);
++  --button-primary-fg: var(--text-on-action);
++  --button-primary-hover-bg: var(--focus);
++  --button-secondary-bg: var(--raised);
++  --button-secondary-fg: var(--text);
++  --button-secondary-hover-bg: var(--surface);
++  --button-danger-bg: var(--danger);
++  --button-danger-fg: var(--black);
++  --button-danger-hover-bg: var(--danger);
++  --button-disabled-opacity: 0.48;
++  --button-active-opacity: 0.78;
++  --button-radius: var(--radius-control);
++  --button-min-size: 3rem;
++
++  --input-bg: var(--surface);
++  --input-fg: var(--text);
++  --input-border: var(--border-functional);
++  --input-focus-ring: var(--focus);
++  --input-radius: var(--radius-control);
++
++  --row-bg: var(--surface);
++  --row-raised-bg: var(--raised);
++  --row-border: var(--divider);
++  --row-min-size: 3.75rem;
++}
+diff --git a/www/css/base.css b/www/css/base.css
+new file mode 100644
+index 0000000..fb805d6 100644
+--- /dev/null
++++ b/www/css/base.css
+@@ -0,0 +1,333 @@
++/* Nunito is bundled with the app so this base layer works offline. */
++@font-face {
++  font-family: "Nunito";
++  font-style: normal;
++  font-weight: 500;
++  font-display: swap;
++  src: url("../assets/fonts/nunito-latin-500-normal.woff2") format("woff2");
++}
++
++@font-face {
++  font-family: "Nunito";
++  font-style: normal;
++  font-weight: 700;
++  font-display: swap;
++  src: url("../assets/fonts/nunito-latin-700-normal.woff2") format("woff2");
++}
++
++@font-face {
++  font-family: "Nunito";
++  font-style: normal;
++  font-weight: 800;
++  font-display: swap;
++  src: url("../assets/fonts/nunito-latin-800-normal.woff2") format("woff2");
++}
++
++html,
++body {
++  font-family: var(--font-family-sans);
++}
++
++body {
++  color: var(--text);
++  font-weight: var(--weight-medium);
++}
++
++button,
++input,
++select,
++textarea {
++  font-family: var(--font-family-sans);
++  border-color: var(--border-functional);
++}
++
++h1,
++h2,
++h3,
++h4,
++h5,
++h6 {
++  font-family: var(--font-family-sans);
++}
++
++/* Type hierarchy for new Studio Edition components. */
++.studio-type-display {
++  font-size: var(--type-display);
++  font-weight: var(--weight-extra-bold);
++  line-height: var(--line-display);
++  font-variant-numeric: tabular-nums;
++}
++
++.studio-type-title {
++  font-size: var(--type-title);
++  font-weight: var(--weight-extra-bold);
++  line-height: var(--line-title);
++}
++
++.studio-type-section {
++  font-size: var(--type-section);
++  font-weight: var(--weight-bold);
++  line-height: var(--line-section);
++}
++
++.studio-type-button {
++  font-size: var(--type-button);
++  font-weight: var(--weight-bold);
++  line-height: var(--line-button);
++}
++
++.studio-type-button-compact {
++  font-size: var(--type-button-compact);
++  font-weight: var(--weight-bold);
++  line-height: var(--line-button);
++}
++
++.studio-type-body {
++  font-size: var(--type-body);
++  font-weight: var(--weight-medium);
++  line-height: var(--line-body);
++}
++
++.studio-type-meta {
++  font-size: var(--type-meta);
++  font-weight: var(--weight-medium);
++  line-height: var(--line-meta);
++}
++
++.studio-type-meta-compact {
++  font-size: var(--type-meta-compact);
++  font-weight: var(--weight-medium);
++  line-height: var(--line-meta-compact);
++}
++
++/* Spacing, surface, row and field primitives; legacy screen geometry stays local. */
++.studio-stack > * + * {
++  margin-top: var(--space-4);
++}
++
++.studio-inline > * + * {
++  margin-left: var(--space-2);
++}
++
++.studio-surface {
++  background: var(--surface);
++  color: var(--text);
++}
++
++.studio-raised {
++  background: var(--raised);
++  border: 1px solid var(--border-functional);
++  color: var(--text);
++}
++
++.studio-row {
++  min-height: var(--row-min-size);
++  border-bottom: 1px solid var(--row-border);
++}
++
++.studio-divider {
++  border-color: var(--divider);
++}
++
++/* Keep ornamental separators subdued; controls keep the stronger functional edge. */
++#nav {
++  border-top-color: var(--divider);
++}
++
++.listbar,
++.row,
++.modal-card,
++.detect-status,
++.detect-empty,
++.toast {
++  border-color: var(--divider);
++}
++
++.w-ring,
++.w-hub {
++  stroke: var(--divider);
++}
++
++.dot {
++  border-color: var(--divider);
++}
++
++.check,
++.modal-card .check {
++  border-bottom-color: var(--divider);
++}
++
++.studio-control {
++  min-height: var(--button-min-size);
++  padding: var(--space-2) var(--space-4);
++  border: 1px solid var(--border-functional);
++  border-radius: var(--button-radius);
++  font-family: var(--font-family-sans);
++  font-size: var(--type-button);
++  font-weight: var(--weight-bold);
++  line-height: var(--line-button);
++  touch-action: manipulation;
++  transition: background-color var(--state-duration) ease, opacity var(--state-duration) ease;
++}
++
++.studio-control-primary {
++  background: var(--button-primary-bg);
++  color: var(--button-primary-fg);
++}
++
++.studio-control-secondary {
++  background: var(--button-secondary-bg);
++  color: var(--button-secondary-fg);
++}
++
++.studio-control-danger {
++  background: var(--button-danger-bg);
++  color: var(--button-danger-fg);
++}
++
++.studio-control-primary:hover {
++  background: var(--button-primary-hover-bg);
++}
++
++.studio-control-secondary:hover {
++  background: var(--button-secondary-hover-bg);
++}
++
++.studio-control-danger:hover {
++  background: var(--button-danger-hover-bg);
++}
++
++.studio-control:active:not(:disabled) {
++  opacity: var(--button-active-opacity);
++}
++
++.studio-control:disabled {
++  cursor: default;
++  opacity: var(--button-disabled-opacity);
++}
++
++.studio-field {
++  display: block;
++  width: 100%;
++  min-height: var(--button-min-size);
++  padding: var(--space-2) var(--space-3);
++  border: 1px solid var(--input-border);
++  border-radius: var(--input-radius);
++  background: var(--input-bg);
++  color: var(--input-fg);
++  font-family: var(--font-family-sans);
++  font-size: 1rem;
++}
++
++.studio-field:focus {
++  border-color: var(--input-focus-ring);
++}
++
++.studio-icon {
++  display: inline-block;
++  flex: none;
++  vertical-align: middle;
++}
++
++/* Preserve a visible fallback in WebViews without :focus-visible. */
++:focus,
++.modal-card:focus,
++.modal-card h3:focus,
++#view-playlists button:focus,
++#pl-undo button:focus,
++#modal-card :focus {
++  outline: var(--focus-width) solid var(--focus);
++  outline-offset: var(--focus-offset);
++}
++
++@supports selector(:focus-visible) {
++  :focus:not(:focus-visible),
++  .modal-card:focus:not(:focus-visible),
++  .modal-card h3:focus:not(:focus-visible),
++  #view-playlists button:focus:not(:focus-visible),
++  #pl-undo button:focus:not(:focus-visible),
++  #modal-card :focus:not(:focus-visible) {
++    outline: none;
++  }
++
++  :focus-visible,
++  .modal-card:focus-visible,
++  .modal-card h3:focus-visible,
++  #view-playlists button:focus-visible,
++  #pl-undo button:focus-visible,
++  #modal-card :focus-visible {
++    outline: var(--focus-width) solid var(--focus);
++    outline-offset: var(--focus-offset);
++  }
++}
++
++/* Move the few inherited literal colors onto the approved token roles. */
++.btn.primary,
++.btn-tap:active,
++.btn-tap.pulse,
++.btn-play {
++  color: var(--text-on-action);
++}
++
++.btn-play.on {
++  color: var(--button-danger-fg);
++}
++
++.dot.on {
++  background: var(--focus);
++  border-color: var(--focus);
++}
++
++.detect-entry-icon,
++.file-drop-icon,
++.detect-empty-icon,
++.yt-badge {
++  background: var(--raised);
++  color: var(--action);
++}
++
++.file-drop.has-file {
++  border-color: var(--border-functional);
++}
++
++.file-drop {
++  border-color: var(--border-functional);
++}
++
++.detect-error {
++  border-color: var(--danger);
++  background: var(--surface);
++  color: var(--danger);
++}
++
++.yt-input::placeholder {
++  color: var(--muted);
++}
++
++.yt-input:focus,
++.file-drop:focus-within {
++  border-color: var(--focus);
++  outline-color: var(--focus);
++}
++
++.download-link:focus-visible {
++  outline-color: var(--focus);
++}
++
++#view-playlists button:focus,
++#pl-undo button:focus,
++#modal-card :focus {
++  outline-color: var(--focus);
++}
++
++.modal-card:focus,
++.modal-card h3:focus {
++  outline: var(--focus-width) solid var(--focus);
++  outline-offset: var(--focus-offset);
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .studio-control {
++    transition: none;
++  }
++}
+diff --git a/www/ui/icons.js b/www/ui/icons.js
+new file mode 100644
+index 0000000..7da00ef 100644
+--- /dev/null
++++ b/www/ui/icons.js
+@@ -0,0 +1,130 @@
++/*
++ * SVG path data is copied from the authorized local Lucide Static 0.468.0 files.
++ * Keep the ISC and Feather MIT notices in www/licenses/ with these derived icons.
++ */
++(function (root) {
++  'use strict';
++
++  var svgNamespace = 'http://www.w3.org/2000/svg';
++  var iconPaths = {
++    drum: [
++      ['path', { d: 'm2 2 8 8' }],
++      ['path', { d: 'm22 2-8 8' }],
++      ['ellipse', { cx: '12', cy: '9', rx: '10', ry: '5' }],
++      ['path', { d: 'M7 13.4v7.9' }],
++      ['path', { d: 'M12 14v8' }],
++      ['path', { d: 'M17 13.4v7.9' }],
++      ['path', { d: 'M2 9v8a10 5 0 0 0 20 0V9' }]
++    ],
++    'grip-vertical': [
++      ['circle', { cx: '9', cy: '12', r: '1' }],
++      ['circle', { cx: '9', cy: '5', r: '1' }],
++      ['circle', { cx: '9', cy: '19', r: '1' }],
++      ['circle', { cx: '15', cy: '12', r: '1' }],
++      ['circle', { cx: '15', cy: '5', r: '1' }],
++      ['circle', { cx: '15', cy: '19', r: '1' }]
++    ],
++    guitar: [
++      ['path', { d: 'm11.9 12.1 4.514-4.514' }],
++      ['path', { d: 'M20.1 2.3a1 1 0 0 0-1.4 0l-1.114 1.114A2 2 0 0 0 17 4.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 17.828 7h1.344a2 2 0 0 0 1.414-.586L21.7 5.3a1 1 0 0 0 0-1.4z' }],
++      ['path', { d: 'm6 16 2 2' }],
++      ['path', { d: 'M8.2 9.9C8.7 8.8 9.8 8 11 8c2.8 0 5 2.2 5 5 0 1.2-.8 2.3-1.9 2.8l-.9.4A2 2 0 0 0 12 18a4 4 0 0 1-4 4c-3.3 0-6-2.7-6-6a4 4 0 0 1 4-4 2 2 0 0 0 1.8-1.2z' }],
++      ['circle', { cx: '11.5', cy: '12.5', r: '.5', fill: 'currentColor' }]
++    ],
++    library: [
++      ['path', { d: 'm16 6 4 14' }],
++      ['path', { d: 'M12 6v14' }],
++      ['path', { d: 'M8 8v12' }],
++      ['path', { d: 'M4 4v16' }]
++    ],
++    'list-music': [
++      ['path', { d: 'M21 15V6' }],
++      ['path', { d: 'M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z' }],
++      ['path', { d: 'M12 12H3' }],
++      ['path', { d: 'M16 6H3' }],
++      ['path', { d: 'M12 18H3' }]
++    ],
++    mic: [
++      ['path', { d: 'M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z' }],
++      ['path', { d: 'M19 10v2a7 7 0 0 1-14 0v-2' }],
++      ['line', { x1: '12', x2: '12', y1: '19', y2: '22' }]
++    ],
++    music: [
++      ['path', { d: 'M9 18V5l12-2v13' }],
++      ['circle', { cx: '6', cy: '18', r: '3' }],
++      ['circle', { cx: '18', cy: '16', r: '3' }]
++    ],
++    piano: [
++      ['path', { d: 'M18.5 8c-1.4 0-2.6-.8-3.2-2A6.87 6.87 0 0 0 2 9v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8.5C22 9.6 20.4 8 18.5 8' }],
++      ['path', { d: 'M2 14h20' }],
++      ['path', { d: 'M6 14v4' }],
++      ['path', { d: 'M10 14v4' }],
++      ['path', { d: 'M14 14v4' }],
++      ['path', { d: 'M18 14v4' }]
++    ],
++    play: [
++      ['polygon', { points: '6 3 20 12 6 21 6 3' }]
++    ],
++    radio: [
++      ['path', { d: 'M4.9 19.1C1 15.2 1 8.8 4.9 4.9' }],
++      ['path', { d: 'M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5' }],
++      ['circle', { cx: '12', cy: '12', r: '2' }],
++      ['path', { d: 'M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5' }],
++      ['path', { d: 'M19.1 4.9C23 8.8 23 15.1 19.1 19' }]
++    ],
++    settings: [
++      ['path', { d: 'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z' }],
++      ['circle', { cx: '12', cy: '12', r: '3' }]
++    ],
++    'skip-forward': [
++      ['polygon', { points: '5 4 15 12 5 20 5 4' }],
++      ['line', { x1: '19', x2: '19', y1: '5', y2: '19' }]
++    ],
++    square: [
++      ['rect', { width: '18', height: '18', x: '3', y: '3', rx: '2' }]
++    ]
++  };
++  var names = Object.freeze(Object.keys(iconPaths));
++  var sizes = [16, 20, 24, 32];
++
++  function create(name, options) {
++    if (!Object.prototype.hasOwnProperty.call(iconPaths, name) || !root.document) return null;
++    var settings = options || {};
++    var requestedSize = Number(settings.size);
++    var size = sizes.indexOf(requestedSize) === -1 ? 24 : requestedSize;
++    var svg = root.document.createElementNS(svgNamespace, 'svg');
++    svg.setAttribute('class', 'lucide lucide-' + name + ' studio-icon');
++    svg.setAttribute('xmlns', svgNamespace);
++    svg.setAttribute('width', String(size));
++    svg.setAttribute('height', String(size));
++    svg.setAttribute('viewBox', '0 0 24 24');
++    svg.setAttribute('fill', 'none');
++    svg.setAttribute('stroke', 'currentColor');
++    svg.setAttribute('stroke-width', '2');
++    svg.setAttribute('stroke-linecap', 'round');
++    svg.setAttribute('stroke-linejoin', 'round');
++    svg.setAttribute('focusable', 'false');
++
++    if (typeof settings.label === 'string' && settings.label.trim()) {
++      svg.setAttribute('role', 'img');
++      svg.setAttribute('aria-label', settings.label.trim());
++    } else {
++      svg.setAttribute('aria-hidden', 'true');
++    }
++
++    var shapes = iconPaths[name];
++    for (var index = 0; index < shapes.length; index += 1) {
++      var shape = root.document.createElementNS(svgNamespace, shapes[index][0]);
++      var attributes = shapes[index][1];
++      for (var attribute in attributes) {
++        if (Object.prototype.hasOwnProperty.call(attributes, attribute)) {
++          shape.setAttribute(attribute, attributes[attribute]);
++        }
++      }
++      svg.appendChild(shape);
++    }
++    return svg;
++  }
++
++  root.SetlistTempoIcons = Object.freeze({ names: names, create: create });
++}(window));
+diff --git a/tests/1-2.test.js b/tests/1-2.test.js
+new file mode 100644
+index 0000000..7d3ff0b 100644
+--- /dev/null
++++ b/tests/1-2.test.js
+@@ -0,0 +1,122 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const { createHash } = require('node:crypto');
++const { readFile } = require('node:fs/promises');
++const path = require('node:path');
++const { test } = require('node:test');
++
++const tokensPath = path.join(__dirname, '../www/css/tokens.css');
++const approvedPalette = {
++  black: '#050606',
++  'ink-1': '#101413',
++  'ink-2': '#191F1C',
++  'mint-1': '#50E3B2',
++  'mint-2': '#8AF5D0',
++  white: '#F4F7F5',
++  gray: '#A1ABA6',
++  'line-1': '#2A332E',
++  rose: '#FF647C'
++};
++const approvedAssets = {
++  'fonts/nunito-latin-500-normal.woff2': 'b14d0eb15d2c7bc6e9da3cd228a76ccd7c0e26d2d7d546a4fedc658b1586c5b4',
++  'fonts/nunito-latin-700-normal.woff2': '391d904f3fd470031d9207a2dcece3b27f63be28ec5b2a0a0ee759948705c3bf',
++  'fonts/nunito-latin-800-normal.woff2': '5b6eb685c75677d9dab957b198d7f19ec9a1d34b378fbd440885c080a5ca6b53',
++  'icons/lucide-drum.svg': '394e3c230842074f5ca7280ab7804ee7e1078d7298a73cafe491e9d75e4341a3',
++  'icons/lucide-grip-vertical.svg': '5b4c470a3e073ebde1619e02dc94b228714256ee0be5823da84bd0bd7af476db',
++  'icons/lucide-guitar.svg': 'adf1eb03d31d2a045782d3d04eb8fe567c786939bce2079fda9059073c71e93b',
++  'icons/lucide-library.svg': 'bd225651cb9626f901f42c4cdf9561e024dd2d618400e88e4f2fc73933dd9bb8',
++  'icons/lucide-list-music.svg': '4cd9c023f63a8cfa050a67370005fd5f337926aeff31a1f824718406cabff4e9',
++  'icons/lucide-mic.svg': '6b7893c14bc1d1a9f839571ee2119dd8c5b96d7301c87cb6735e43278788f934',
++  'icons/lucide-music.svg': '5a1d5ba0146ec534bf6187a4ced0b77195ae58b98ced558a7ceb537adb62187c',
++  'icons/lucide-piano.svg': '18d774301ab8277e86020f113b3ca0265032e157a64b064a3e6020e432dad81d',
++  'icons/lucide-play.svg': 'f0cab5b458fdf5e5d5d1a8aeb3d368ccab337cc578b1f8081807b8e39f68f1a1',
++  'icons/lucide-radio.svg': '29c6bee56a2c4e7d52b485385a175647ad4ab67689da495c01858f05e03d2d35',
++  'icons/lucide-settings.svg': 'ceea1a72d04b112291222ba9ad0779a12d47d816079fe4174900c724f360b55c',
++  'icons/lucide-skip-forward.svg': '912bd268a4e17527e35f199b5aee2aa00ab20c3cf014f1bc0c0b46ed991032e4',
++  'icons/lucide-square.svg': 'c6c07f247abd06d3164a6749e21812da9092908fe0033f8163149b4ee2e31347'
++};
++
++function declarations(css) {
++  return Object.fromEntries([...css.matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)]
++    .map(([, name, value]) => [name, value.trim()]));
++}
++
++function resolveColor(name, vars, seen = new Set()) {
++  assert.ok(!seen.has(name), `token cycle at --${name}`);
++  seen.add(name);
++  const value = vars[name];
++  assert.ok(value, `missing color token --${name}`);
++  const reference = value.match(/^var\(--([\w-]+)\)$/);
++  return reference ? resolveColor(reference[1], vars, seen) : value;
++}
++
++function luminance(hex) {
++  const channels = hex.match(/[\da-f]{2}/gi).map(channel => parseInt(channel, 16) / 255)
++    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
++  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
++}
++
++function contrast(foreground, background) {
++  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
++  return (values[0] + 0.05) / (values[1] + 0.05);
++}
++
++test('Black & Mint primitives match the approved palette', async () => {
++  let css;
++  try {
++    css = await readFile(tokensPath, 'utf8');
++  } catch (error) {
++    assert.fail(`tokens.css must define the approved palette (${error.code})`);
++  }
++  const vars = declarations(css);
++  const actual = Object.fromEntries(Object.keys(approvedPalette)
++    .map(name => [name, vars[name]]));
++  assert.deepEqual(actual, approvedPalette);
++});
++
++test('semantic text and action pairs meet WCAG AA contrast', async () => {
++  let css;
++  try {
++    css = await readFile(tokensPath, 'utf8');
++  } catch (error) {
++    assert.fail(`tokens.css must define semantic contrast pairs (${error.code})`);
++  }
++  const vars = declarations(css);
++  const pairs = [
++    ['text', 'raised', 4.5],
++    ['muted', 'raised', 4.5],
++    ['action', 'raised', 4.5],
++    ['danger', 'raised', 4.5],
++    ['black', 'action', 4.5],
++    ['focus', 'canvas', 3]
++  ];
++  for (const [foreground, background, minimum] of pairs) {
++    const ratio = contrast(
++      resolveColor(foreground, vars),
++      resolveColor(background, vars)
++    );
++    assert.ok(ratio >= minimum,
++      `--${foreground} on --${background} is ${ratio.toFixed(2)}:1; expected >= ${minimum}:1`);
++  }
++});
++
++test('functional borders use the stronger semantic color, not the decorative divider', async () => {
++  let css;
++  try {
++    css = await readFile(tokensPath, 'utf8');
++  } catch (error) {
++    assert.fail(`tokens.css must define functional border contrast (${error.code})`);
++  }
++  const vars = declarations(css);
++  assert.equal(vars['border-functional'], 'var(--muted)');
++  assert.ok(contrast(resolveColor('border-functional', vars), resolveColor('raised', vars)) >= 3);
++});
++
++test('the local Nunito and Lucide assets still match the verified 1.1 inventory', async () => {
++  for (const [relativePath, expectedHash] of Object.entries(approvedAssets)) {
++    const bytes = await readFile(path.join(__dirname, '../www/assets', relativePath));
++    const actualHash = createHash('sha256').update(bytes).digest('hex');
++    assert.equal(actualHash, expectedHash, `${relativePath} matches its reviewed SHA-256`);
++  }
++});
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+new file mode 100644
+index 0000000..94fce74 100644
+--- /dev/null
++++ b/tests/studio.browser.cjs
+@@ -0,0 +1,339 @@
++'use strict';
++
++const assert = require('node:assert/strict');
++const { createServer } = require('node:http');
++const { mkdir, readFile, writeFile } = require('node:fs/promises');
++const path = require('node:path');
++const { test, before, after } = require('node:test');
++const playwright = require(process.env.SETLIST_PLAYWRIGHT || 'playwright');
++
++const root = path.resolve(__dirname, '../www');
++const evidence = path.resolve(__dirname, '../docs/studio-edition/evidence/1.2');
++const mime = {
++  '.html': 'text/html; charset=utf-8',
++  '.js': 'text/javascript; charset=utf-8',
++  '.css': 'text/css; charset=utf-8',
++  '.svg': 'image/svg+xml',
++  '.woff2': 'font/woff2',
++  '.wasm': 'application/wasm'
++};
++const viewportSet = [
++  { width: 320, height: 568 },
++  { width: 360, height: 740 },
++  { width: 390, height: 844 },
++  { width: 568, height: 320 },
++  { width: 599, height: 900 },
++  { width: 600, height: 900 },
++  { width: 839, height: 900 },
++  { width: 840, height: 900 },
++  { width: 768, height: 1024 },
++  { width: 1024, height: 768 },
++  { width: 1440, height: 900 }
++];
++const storageKey = 'setlisttempo.v1';
++const longTitle = 'Canción de prueba con un título largo de ochenta caracteres para comprobar el ajuste visual'.slice(0, 80);
++const sample = {
++  songs: [
++    { id: 'luz', title: longTitle, artist: 'Grupo de prueba', bpm: 96, beats: 4 },
++    { id: 'ruta', title: 'Ruta al sur', artist: 'Mar de Fondo', bpm: 132, beats: 3 },
++    { id: 'sombra', title: 'Sombra azul', artist: 'Proyecto Nocturno', bpm: 108, beats: 6 }
++  ],
++  playlists: [{ id: 'ensayo', name: 'Ensayo de viernes', songIds: ['luz', 'ruta', 'sombra'] }]
++};
++let browser;
++let server;
++let origin;
++
++before(async () => {
++  server = createServer(async (request, response) => {
++    const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
++    const filename = path.resolve(root, `.${pathname === '/' ? '/index.html' : pathname}`);
++    if (filename !== root && !filename.startsWith(root + path.sep)) {
++      response.writeHead(403).end();
++      return;
++    }
++    try {
++      const body = await readFile(filename);
++      response.writeHead(200, { 'Content-Type': mime[path.extname(filename)] || 'application/octet-stream' }).end(body);
++    } catch {
++      response.writeHead(404).end();
++    }
++  });
++  await new Promise((resolve, reject) => {
++    server.once('error', reject);
++    server.listen(0, '127.0.0.1', resolve);
++  });
++  origin = `http://127.0.0.1:${server.address().port}`;
++  const engine = process.env.SETLIST_ENGINE || 'chromium';
++  browser = await playwright[engine].launch(process.env.SETLIST_CHROME ? { channel: 'chrome' } : {});
++});
++
++after(async () => {
++  await browser?.close();
++  if (server?.listening) await new Promise(resolve => server.close(resolve));
++});
++
++async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = false, blockIcons = false) {
++  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1 });
++  t.after(() => context.close());
++  await context.addInitScript(({ key, data }) => localStorage.setItem(key, JSON.stringify(data)), {
++    key: storageKey,
++    data: sample
++  });
++  const page = await context.newPage();
++  page.setDefaultTimeout(2500);
++  const externalRequests = [];
++  page.on('request', request => {
++    if (new URL(request.url()).origin !== origin) externalRequests.push(request.url());
++  });
++  await page.route('**/*', route => {
++    if (new URL(route.request().url()).origin !== origin) return route.abort();
++    if (blockFonts && route.request().url().endsWith('.woff2')) return route.abort();
++    if (blockIcons && route.request().url().endsWith('/ui/icons.js')) return route.abort();
++    return route.continue();
++  });
++  await page.goto(origin, { waitUntil: 'networkidle' });
++  return { page, externalRequests };
++}
++
++async function capture(page, name) {
++  const phase = process.env.SETLIST_CAPTURE_PHASE;
++  if (!phase || !process.env.SETLIST_CAPTURES) return;
++  await mkdir(process.env.SETLIST_CAPTURES, { recursive: true });
++  await page.screenshot({
++    path: path.join(process.env.SETLIST_CAPTURES, `${phase}-${name}-390x844.png`),
++    fullPage: true,
++    animations: 'disabled'
++  });
++}
++
++async function layout(page) {
++  return page.evaluate(() => {
++    const selectors = ['#app', '#main', '.view.active', '.now', '.wheel-wrap', '.step-row', '.beats', '.main-actions', '#nav'];
++    const result = {};
++    for (const selector of selectors) {
++      const element = document.querySelector(selector);
++      if (!element) continue;
++      const rect = element.getBoundingClientRect();
++      result[selector] = {
++        x: Number(rect.x.toFixed(2)), y: Number(rect.y.toFixed(2)),
++        width: Number(rect.width.toFixed(2)), height: Number(rect.height.toFixed(2)),
++        scrollWidth: element.scrollWidth, clientWidth: element.clientWidth
++      };
++    }
++    result.viewport = { width: innerWidth, height: innerHeight };
++    result.documentScrollWidth = document.documentElement.scrollWidth;
++    return result;
++  });
++}
++
++test('captura las pantallas de referencia del estado heredado', async t => {
++  const { page } = await openApp(t);
++  await page.evaluate(() => document.fonts.ready);
++  await capture(page, 'metro');
++  await page.locator('[data-tab="playlists"]').click();
++  await capture(page, 'playlists-index');
++  await page.locator('.pl-card').first().click();
++  await capture(page, 'playlists-detail');
++  await page.locator('[data-tab="library"]').click();
++  await capture(page, 'library');
++  assert.equal(await page.locator('#view-library').isVisible(), true);
++});
++
++test('el shell renderiza Black & Mint y Nunito local en los tres pesos aprobados', async t => {
++  const { page, externalRequests } = await openApp(t);
++  await page.evaluate(() => document.fonts.ready);
++  const rendered = await page.evaluate(() => ({
++    background: getComputedStyle(document.body).backgroundColor,
++    fontFamily: getComputedStyle(document.body).fontFamily,
++    fontChecks: [500, 700, 800].map(weight => document.fonts.check(`${weight} 16px Nunito`)),
++    actionBackground: getComputedStyle(document.querySelector('#btn-play')).backgroundColor,
++    actionText: getComputedStyle(document.querySelector('#btn-play')).color,
++    functionalBorder: getComputedStyle(document.querySelector('.step')).borderTopColor
++  }));
++  assert.equal(rendered.background, 'rgb(5, 6, 6)');
++  assert.match(rendered.fontFamily, /Nunito/);
++  assert.deepEqual(rendered.fontChecks, [true, true, true]);
++  assert.equal(rendered.actionBackground, 'rgb(80, 227, 178)');
++  assert.equal(rendered.actionText, 'rgb(5, 6, 6)');
++  assert.equal(rendered.functionalBorder, 'rgb(161, 171, 166)');
++  assert.deepEqual(externalRequests, []);
++  await page.reload({ waitUntil: 'networkidle' });
++  assert.equal(await page.locator('#bpm-val').textContent(), '100');
++  assert.deepEqual(externalRequests, []);
++});
++
++test('el helper crea iconos Lucide con color heredado y nombre accesible contextual', async t => {
++  const { page } = await openApp(t);
++  const icons = await page.evaluate(async () => {
++    const api = window.SetlistTempoIcons;
++    if (!api) return null;
++    const decorative = api.create('music');
++    const named = api.create('settings', { label: 'Ajustes' });
++    const geometryMatches = {};
++    for (const name of api.names) {
++      const response = await fetch(`assets/icons/lucide-${name}.svg`);
++      const source = new DOMParser().parseFromString(await response.text(), 'image/svg+xml').documentElement;
++      const generated = api.create(name);
++      const geometry = element => Array.from(element.children).map(shape => [
++        shape.localName,
++        Array.from(shape.attributes).map(attribute => [attribute.name, attribute.value])
++          .sort((left, right) => left[0].localeCompare(right[0]))
++      ]);
++      geometryMatches[name] = JSON.stringify(geometry(source)) === JSON.stringify(geometry(generated));
++    }
++    return {
++      allowed: api.names,
++      geometryMatches,
++      decorative: decorative && {
++        tag: decorative.tagName.toLowerCase(), viewBox: decorative.getAttribute('viewBox'),
++        stroke: decorative.getAttribute('stroke'), hidden: decorative.getAttribute('aria-hidden'),
++        focusable: decorative.getAttribute('focusable')
++      },
++      named: named && {
++        role: named.getAttribute('role'), label: named.getAttribute('aria-label'),
++        hidden: named.getAttribute('aria-hidden')
++      },
++      rejectsUnknown: api.create('external') === null
++    };
++  });
++  assert.ok(icons, 'classic icon utility is available after page load');
++  assert.ok(icons.decorative);
++  assert.equal(icons.decorative.tag, 'svg');
++  assert.equal(icons.decorative.viewBox, '0 0 24 24');
++  assert.equal(icons.decorative.stroke, 'currentColor');
++  assert.equal(icons.decorative.hidden, 'true');
++  assert.equal(icons.decorative.focusable, 'false');
++  assert.deepEqual(icons.named, { role: 'img', label: 'Ajustes', hidden: null });
++  assert.equal(icons.rejectsUnknown, true);
++  assert.deepEqual(Object.values(icons.geometryMatches), Array(13).fill(true));
++  assert.deepEqual(icons.allowed, [
++    'drum', 'grip-vertical', 'guitar', 'library', 'list-music', 'mic', 'music',
++    'piano', 'play', 'radio', 'settings', 'skip-forward', 'square'
++  ]);
++});
++
++test('la carga sin fuentes conserva el fallback local del sistema', async t => {
++  const { page, externalRequests } = await openApp(t, undefined, true);
++  const fontFamily = await page.locator('body').evaluate(element => getComputedStyle(element).fontFamily);
++  assert.match(fontFamily, /system-ui|sans-serif/i);
++  assert.deepEqual(externalRequests, []);
++});
++
++test('la app sigue utilizable si el helper Lucide opcional no carga', async t => {
++  const { page, externalRequests } = await openApp(t, undefined, false, true);
++  assert.equal(await page.locator('#bpm-val').textContent(), '100');
++  assert.equal(await page.locator('#btn-play').isVisible(), true);
++  assert.deepEqual(externalRequests, []);
++});
++
++test('el foco de teclado queda visible en un control nativo', async t => {
++  const { page } = await openApp(t);
++  await page.keyboard.press('Tab');
++  const focused = await page.evaluate(() => ({
++    selector: document.activeElement && document.activeElement.className,
++    outline: getComputedStyle(document.activeElement).outlineStyle,
++    outlineWidth: getComputedStyle(document.activeElement).outlineWidth,
++    outlineColor: getComputedStyle(document.activeElement).outlineColor,
++    width: document.activeElement.getBoundingClientRect().width
++  }));
++  assert.match(String(focused.selector), /step/);
++  assert.notEqual(focused.outline, 'none');
++  assert.equal(focused.outlineWidth, '3px');
++  assert.equal(focused.outlineColor, 'rgb(138, 245, 208)');
++  assert.ok(focused.width > 0);
++});
++
++test('los viewports Q15 mantienen las dimensiones de estructura del corte anterior', async t => {
++  const { page } = await openApp(t);
++  const observed = [];
++  for (const viewport of viewportSet) {
++    await page.setViewportSize(viewport);
++    const view = await layout(page);
++    assert.equal(view.documentScrollWidth <= view.viewport.width, true,
++      `document does not scroll horizontally at ${JSON.stringify(viewport)}`);
++    assert.equal(view['.view.active'].scrollWidth <= view['.view.active'].clientWidth, true,
++      `active screen does not scroll horizontally at ${JSON.stringify(viewport)}`);
++    observed.push(view);
++  }
++  await mkdir(evidence, { recursive: true });
++  await writeFile(path.join(evidence, 'after-q15-layouts.json'), `${JSON.stringify(observed, null, 2)}\n`);
++  if (process.env.SETLIST_CAPTURE_PHASE === 'before') {
++    await writeFile(path.join(evidence, 'before-layout-390x844.json'), `${JSON.stringify(observed[2], null, 2)}\n`);
++    await writeFile(path.join(evidence, 'before-q15-layouts.json'), `${JSON.stringify(observed, null, 2)}\n`);
++  } else {
++    let baseline;
++    try {
++      baseline = JSON.parse(await readFile(path.join(evidence, 'before-q15-layouts.json'), 'utf8'));
++    } catch (error) {
++      assert.fail(`Q15 baseline must be captured before applying tokens (${error.code})`);
++    }
++    assert.equal(observed.length, baseline.length);
++    const differences = [];
++    const intrinsicContentHeightChanges = [];
++    for (let index = 0; index < baseline.length; index++) {
++      for (const selector of Object.keys(baseline[index])) {
++        const before = baseline[index][selector];
++        const after = observed[index][selector];
++        assert.ok(after, `${selector} remains present at ${JSON.stringify(viewportSet[index])}`);
++        for (const key of ['x', 'y', 'width', 'height']) {
++          if (selector === '.view.active' && key === 'height') {
++            const delta = Number((after[key] - before[key]).toFixed(2));
++            if (Math.abs(delta) > 2) {
++              intrinsicContentHeightChanges.push({ viewport: viewportSet[index], before: before[key], after: after[key], delta });
++            }
++            continue;
++          }
++          if (Math.abs(after[key] - before[key]) > 2) {
++            differences.push(`${JSON.stringify(viewportSet[index])} ${selector}.${key} ${before[key]}→${after[key]}`);
++          }
++        }
++      }
++    }
++    assert.deepEqual(differences, [], `layout differences from the 1.1 baseline: ${differences.join('; ')}`);
++    assert.ok(intrinsicContentHeightChanges.every(change => Math.abs(change.delta) <= 24),
++      `content height changes stay within one text line: ${JSON.stringify(intrinsicContentHeightChanges)}`);
++  }
++  await page.setViewportSize({ width: 390, height: 844 });
++  await capture(page, 'q15-metro');
++});
++
++test('Q15 registra objetivos heredados de Metro y Biblioteca', async t => {
++  const { page } = await openApp(t);
++  const collect = () => page.evaluate(() => Array.from(document.querySelectorAll('button'))
++    .filter(button => button.getClientRects().length > 0)
++    .map(button => {
++      const rect = button.getBoundingClientRect();
++      return {
++        name: (button.getAttribute('aria-label') || button.textContent).trim().replace(/\s+/g, ' '),
++        width: Number(rect.width.toFixed(2)),
++        height: Number(rect.height.toFixed(2))
++      };
++    }));
++  const measurements = { metro: await collect() };
++  await page.locator('[data-tab="library"]').click();
++  measurements.library = await collect();
++  await mkdir(evidence, { recursive: true });
++  await writeFile(path.join(evidence, 'q15-touch-targets.json'), `${JSON.stringify(measurements, null, 2)}\n`);
++  const belowWcagMinimum = Object.entries(measurements).flatMap(([view, targets]) =>
++    targets.filter(target => target.width < 24 || target.height < 24)
++      .map(target => `${view}: ${target.name} ${target.width}x${target.height}`));
++  assert.deepEqual(belowWcagMinimum, []);
++});
++
++test('texto al 200% y título largo no generan scroll horizontal nuevo', async t => {
++  const { page } = await openApp(t);
++  await page.locator('[data-tab="playlists"]').click();
++  await page.locator('.pl-card').first().click();
++  await page.getByRole('button', { name: 'Abrir en metrónomo' }).click();
++  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
++  const measurement = await page.evaluate(() => ({
++    viewport: document.documentElement.clientWidth,
++    document: document.documentElement.scrollWidth,
++    main: document.querySelector('#main').scrollWidth,
++    visibleTitle: document.querySelector('#now-title').textContent
++  }));
++  assert.equal(measurement.document <= measurement.viewport, true);
++  assert.equal(measurement.visibleTitle.length, longTitle.length);
++  assert.equal(measurement.main <= measurement.viewport, true);
++});
+diff --git a/docs/studio-edition/evidence/1.2/before-layout-390x844.json b/docs/studio-edition/evidence/1.2/before-layout-390x844.json
+new file mode 100644
+index 0000000..dfeaa1b 100644
+--- /dev/null
++++ b/docs/studio-edition/evidence/1.2/before-layout-390x844.json
+@@ -0,0 +1,78 @@
++{
++  "#app": {
++    "x": 0,
++    "y": 0,
++    "width": 390,
++    "height": 844,
++    "scrollWidth": 390,
++    "clientWidth": 390
++  },
++  "#main": {
++    "x": 0,
++    "y": 0,
++    "width": 390,
++    "height": 786,
++    "scrollWidth": 390,
++    "clientWidth": 390
++  },
++  ".view.active": {
++    "x": 16,
++    "y": 14,
++    "width": 358,
++    "height": 765.59,
++    "scrollWidth": 358,
++    "clientWidth": 358
++  },
++  ".now": {
++    "x": 16,
++    "y": 14,
++    "width": 358,
++    "height": 48,
++    "scrollWidth": 358,
++    "clientWidth": 358
++  },
++  ".wheel-wrap": {
++    "x": 50.7,
++    "y": 68,
++    "width": 288.59,
++    "height": 288.59,
++    "scrollWidth": 289,
++    "clientWidth": 289
++  },
++  ".step-row": {
++    "x": 16,
++    "y": 364.59,
++    "width": 358,
++    "height": 42,
++    "scrollWidth": 358,
++    "clientWidth": 358
++  },
++  ".beats": {
++    "x": 16,
++    "y": 416.59,
++    "width": 358,
++    "height": 22,
++    "scrollWidth": 358,
++    "clientWidth": 358
++  },
++  ".main-actions": {
++    "x": 16,
++    "y": 495.59,
++    "width": 358,
++    "height": 92,
++    "scrollWidth": 358,
++    "clientWidth": 358
++  },
++  "#nav": {
++    "x": 0,
++    "y": 786,
++    "width": 390,
++    "height": 58,
++    "scrollWidth": 390,
++    "clientWidth": 390
++  },
++  "viewport": {
++    "width": 390,
++    "height": 844
++  }
++}
+diff --git a/docs/studio-edition/evidence/1.2/before-q15-layouts.json b/docs/studio-edition/evidence/1.2/before-q15-layouts.json
+new file mode 100644
+index 0000000..9175dec 100644
+--- /dev/null
++++ b/docs/studio-edition/evidence/1.2/before-q15-layouts.json
+@@ -0,0 +1,860 @@
++[
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 320,
++      "height": 568,
++      "scrollWidth": 320,
++      "clientWidth": 320
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 320,
++      "height": 510,
++      "scrollWidth": 320,
++      "clientWidth": 320
++    },
++    ".view.active": {
++      "x": 16,
++      "y": 14,
++      "width": 288,
++      "height": 682.34,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".now": {
++      "x": 16,
++      "y": 14,
++      "width": 288,
++      "height": 48,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".wheel-wrap": {
++      "x": 67.2,
++      "y": 68,
++      "width": 185.59,
++      "height": 185.59,
++      "scrollWidth": 186,
++      "clientWidth": 186
++    },
++    ".step-row": {
++      "x": 16,
++      "y": 261.59,
++      "width": 288,
++      "height": 42,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".beats": {
++      "x": 16,
++      "y": 313.59,
++      "width": 288,
++      "height": 22,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".main-actions": {
++      "x": 16,
++      "y": 392.59,
++      "width": 288,
++      "height": 78,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    "#nav": {
++      "x": 0,
++      "y": 510,
++      "width": 320,
++      "height": 58,
++      "scrollWidth": 320,
++      "clientWidth": 320
++    },
++    "viewport": {
++      "width": 320,
++      "height": 568
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 360,
++      "height": 740,
++      "scrollWidth": 360,
++      "clientWidth": 360
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 360,
++      "height": 682,
++      "scrollWidth": 360,
++      "clientWidth": 360
++    },
++    ".view.active": {
++      "x": 16,
++      "y": 14,
++      "width": 328,
++      "height": 757.14,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".now": {
++      "x": 16,
++      "y": 14,
++      "width": 328,
++      "height": 48,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".wheel-wrap": {
++      "x": 46.8,
++      "y": 68,
++      "width": 266.39,
++      "height": 266.39,
++      "scrollWidth": 266,
++      "clientWidth": 266
++    },
++    ".step-row": {
++      "x": 16,
++      "y": 342.39,
++      "width": 328,
++      "height": 42,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".beats": {
++      "x": 16,
++      "y": 394.39,
++      "width": 328,
++      "height": 22,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".main-actions": {
++      "x": 16,
++      "y": 473.39,
++      "width": 328,
++      "height": 92,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    "#nav": {
++      "x": 0,
++      "y": 682,
++      "width": 360,
++      "height": 58,
++      "scrollWidth": 360,
++      "clientWidth": 360
++    },
++    "viewport": {
++      "width": 360,
++      "height": 740
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 390,
++      "height": 844,
++      "scrollWidth": 390,
++      "clientWidth": 390
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 390,
++      "height": 786,
++      "scrollWidth": 390,
++      "clientWidth": 390
++    },
++    ".view.active": {
++      "x": 16,
++      "y": 14,
++      "width": 358,
++      "height": 765.59,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".now": {
++      "x": 16,
++      "y": 14,
++      "width": 358,
++      "height": 48,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".wheel-wrap": {
++      "x": 50.7,
++      "y": 68,
++      "width": 288.59,
++      "height": 288.59,
++      "scrollWidth": 289,
++      "clientWidth": 289
++    },
++    ".step-row": {
++      "x": 16,
++      "y": 364.59,
++      "width": 358,
++      "height": 42,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".beats": {
++      "x": 16,
++      "y": 416.59,
++      "width": 358,
++      "height": 22,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".main-actions": {
++      "x": 16,
++      "y": 495.59,
++      "width": 358,
++      "height": 92,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    "#nav": {
++      "x": 0,
++      "y": 786,
++      "width": 390,
++      "height": 58,
++      "scrollWidth": 390,
++      "clientWidth": 390
++    },
++    "viewport": {
++      "width": 390,
++      "height": 844
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 568,
++      "height": 320,
++      "scrollWidth": 568,
++      "clientWidth": 568
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 568,
++      "height": 262,
++      "scrollWidth": 568,
++      "clientWidth": 568
++    },
++    ".view.active": {
++      "x": 24,
++      "y": 14,
++      "width": 520,
++      "height": 693,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 24,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 169,
++      "y": 68,
++      "width": 230,
++      "height": 230,
++      "scrollWidth": 230,
++      "clientWidth": 230
++    },
++    ".step-row": {
++      "x": 24,
++      "y": 306,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 24,
++      "y": 358,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 24,
++      "y": 437,
++      "width": 520,
++      "height": 78,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 262,
++      "width": 568,
++      "height": 58,
++      "scrollWidth": 568,
++      "clientWidth": 568
++    },
++    "viewport": {
++      "width": 568,
++      "height": 320
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 599,
++      "height": 900,
++      "scrollWidth": 599,
++      "clientWidth": 599
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 599,
++      "height": 842,
++      "scrollWidth": 599,
++      "clientWidth": 599
++    },
++    ".view.active": {
++      "x": 39.5,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 39.5,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 149.5,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 39.5,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 39.5,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 39.5,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 599,
++      "height": 58,
++      "scrollWidth": 599,
++      "clientWidth": 599
++    },
++    "viewport": {
++      "width": 599,
++      "height": 900
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 600,
++      "height": 900,
++      "scrollWidth": 600,
++      "clientWidth": 600
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 600,
++      "height": 842,
++      "scrollWidth": 600,
++      "clientWidth": 600
++    },
++    ".view.active": {
++      "x": 40,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 40,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 150,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 40,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 40,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 40,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 600,
++      "height": 58,
++      "scrollWidth": 600,
++      "clientWidth": 600
++    },
++    "viewport": {
++      "width": 600,
++      "height": 900
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 839,
++      "height": 900,
++      "scrollWidth": 839,
++      "clientWidth": 839
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 839,
++      "height": 842,
++      "scrollWidth": 839,
++      "clientWidth": 839
++    },
++    ".view.active": {
++      "x": 159.5,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 159.5,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 269.5,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 159.5,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 159.5,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 159.5,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 839,
++      "height": 58,
++      "scrollWidth": 839,
++      "clientWidth": 839
++    },
++    "viewport": {
++      "width": 839,
++      "height": 900
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 840,
++      "height": 900,
++      "scrollWidth": 840,
++      "clientWidth": 840
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 840,
++      "height": 842,
++      "scrollWidth": 840,
++      "clientWidth": 840
++    },
++    ".view.active": {
++      "x": 160,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 160,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 270,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 160,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 160,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 160,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 840,
++      "height": 58,
++      "scrollWidth": 840,
++      "clientWidth": 840
++    },
++    "viewport": {
++      "width": 840,
++      "height": 900
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 768,
++      "height": 1024,
++      "scrollWidth": 768,
++      "clientWidth": 768
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 768,
++      "height": 966,
++      "scrollWidth": 768,
++      "clientWidth": 768
++    },
++    ".view.active": {
++      "x": 124,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 124,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 234,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 124,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 124,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 124,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 966,
++      "width": 768,
++      "height": 58,
++      "scrollWidth": 768,
++      "clientWidth": 768
++    },
++    "viewport": {
++      "width": 768,
++      "height": 1024
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 1024,
++      "height": 768,
++      "scrollWidth": 1024,
++      "clientWidth": 1024
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 1024,
++      "height": 710,
++      "scrollWidth": 1024,
++      "clientWidth": 1024
++    },
++    ".view.active": {
++      "x": 252,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 252,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 362,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 252,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 252,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 252,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 710,
++      "width": 1024,
++      "height": 58,
++      "scrollWidth": 1024,
++      "clientWidth": 1024
++    },
++    "viewport": {
++      "width": 1024,
++      "height": 768
++    }
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 1440,
++      "height": 900,
++      "scrollWidth": 1440,
++      "clientWidth": 1440
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 1440,
++      "height": 842,
++      "scrollWidth": 1440,
++      "clientWidth": 1440
++    },
++    ".view.active": {
++      "x": 460,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 460,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 570,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 460,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 460,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 460,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 1440,
++      "height": 58,
++      "scrollWidth": 1440,
++      "clientWidth": 1440
++    },
++    "viewport": {
++      "width": 1440,
++      "height": 900
++    }
++  }
++]
+diff --git a/docs/studio-edition/evidence/1.2/after-q15-layouts.json b/docs/studio-edition/evidence/1.2/after-q15-layouts.json
+new file mode 100644
+index 0000000..f82b775 100644
+--- /dev/null
++++ b/docs/studio-edition/evidence/1.2/after-q15-layouts.json
+@@ -0,0 +1,871 @@
++[
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 320,
++      "height": 568,
++      "scrollWidth": 320,
++      "clientWidth": 320
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 320,
++      "height": 510,
++      "scrollWidth": 320,
++      "clientWidth": 320
++    },
++    ".view.active": {
++      "x": 16,
++      "y": 14,
++      "width": 288,
++      "height": 662.34,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".now": {
++      "x": 16,
++      "y": 14,
++      "width": 288,
++      "height": 48,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".wheel-wrap": {
++      "x": 67.2,
++      "y": 68,
++      "width": 185.59,
++      "height": 185.59,
++      "scrollWidth": 186,
++      "clientWidth": 186
++    },
++    ".step-row": {
++      "x": 16,
++      "y": 261.59,
++      "width": 288,
++      "height": 42,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".beats": {
++      "x": 16,
++      "y": 313.59,
++      "width": 288,
++      "height": 22,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    ".main-actions": {
++      "x": 16,
++      "y": 392.59,
++      "width": 288,
++      "height": 78,
++      "scrollWidth": 288,
++      "clientWidth": 288
++    },
++    "#nav": {
++      "x": 0,
++      "y": 510,
++      "width": 320,
++      "height": 58,
++      "scrollWidth": 320,
++      "clientWidth": 320
++    },
++    "viewport": {
++      "width": 320,
++      "height": 568
++    },
++    "documentScrollWidth": 320
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 360,
++      "height": 740,
++      "scrollWidth": 360,
++      "clientWidth": 360
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 360,
++      "height": 682,
++      "scrollWidth": 360,
++      "clientWidth": 360
++    },
++    ".view.active": {
++      "x": 16,
++      "y": 14,
++      "width": 328,
++      "height": 757.14,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".now": {
++      "x": 16,
++      "y": 14,
++      "width": 328,
++      "height": 48,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".wheel-wrap": {
++      "x": 46.8,
++      "y": 68,
++      "width": 266.39,
++      "height": 266.39,
++      "scrollWidth": 266,
++      "clientWidth": 266
++    },
++    ".step-row": {
++      "x": 16,
++      "y": 342.39,
++      "width": 328,
++      "height": 42,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".beats": {
++      "x": 16,
++      "y": 394.39,
++      "width": 328,
++      "height": 22,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    ".main-actions": {
++      "x": 16,
++      "y": 473.39,
++      "width": 328,
++      "height": 92,
++      "scrollWidth": 328,
++      "clientWidth": 328
++    },
++    "#nav": {
++      "x": 0,
++      "y": 682,
++      "width": 360,
++      "height": 58,
++      "scrollWidth": 360,
++      "clientWidth": 360
++    },
++    "viewport": {
++      "width": 360,
++      "height": 740
++    },
++    "documentScrollWidth": 360
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 390,
++      "height": 844,
++      "scrollWidth": 390,
++      "clientWidth": 390
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 390,
++      "height": 786,
++      "scrollWidth": 390,
++      "clientWidth": 390
++    },
++    ".view.active": {
++      "x": 16,
++      "y": 14,
++      "width": 358,
++      "height": 765.59,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".now": {
++      "x": 16,
++      "y": 14,
++      "width": 358,
++      "height": 48,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".wheel-wrap": {
++      "x": 50.7,
++      "y": 68,
++      "width": 288.59,
++      "height": 288.59,
++      "scrollWidth": 289,
++      "clientWidth": 289
++    },
++    ".step-row": {
++      "x": 16,
++      "y": 364.59,
++      "width": 358,
++      "height": 42,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".beats": {
++      "x": 16,
++      "y": 416.59,
++      "width": 358,
++      "height": 22,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    ".main-actions": {
++      "x": 16,
++      "y": 495.59,
++      "width": 358,
++      "height": 92,
++      "scrollWidth": 358,
++      "clientWidth": 358
++    },
++    "#nav": {
++      "x": 0,
++      "y": 786,
++      "width": 390,
++      "height": 58,
++      "scrollWidth": 390,
++      "clientWidth": 390
++    },
++    "viewport": {
++      "width": 390,
++      "height": 844
++    },
++    "documentScrollWidth": 390
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 568,
++      "height": 320,
++      "scrollWidth": 568,
++      "clientWidth": 568
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 568,
++      "height": 262,
++      "scrollWidth": 568,
++      "clientWidth": 568
++    },
++    ".view.active": {
++      "x": 24,
++      "y": 14,
++      "width": 520,
++      "height": 693,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 24,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 169,
++      "y": 68,
++      "width": 230,
++      "height": 230,
++      "scrollWidth": 230,
++      "clientWidth": 230
++    },
++    ".step-row": {
++      "x": 24,
++      "y": 306,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 24,
++      "y": 358,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 24,
++      "y": 437,
++      "width": 520,
++      "height": 78,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 262,
++      "width": 568,
++      "height": 58,
++      "scrollWidth": 568,
++      "clientWidth": 568
++    },
++    "viewport": {
++      "width": 568,
++      "height": 320
++    },
++    "documentScrollWidth": 568
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 599,
++      "height": 900,
++      "scrollWidth": 599,
++      "clientWidth": 599
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 599,
++      "height": 842,
++      "scrollWidth": 599,
++      "clientWidth": 599
++    },
++    ".view.active": {
++      "x": 39.5,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 39.5,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 149.5,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 39.5,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 39.5,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 39.5,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 599,
++      "height": 58,
++      "scrollWidth": 599,
++      "clientWidth": 599
++    },
++    "viewport": {
++      "width": 599,
++      "height": 900
++    },
++    "documentScrollWidth": 599
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 600,
++      "height": 900,
++      "scrollWidth": 600,
++      "clientWidth": 600
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 600,
++      "height": 842,
++      "scrollWidth": 600,
++      "clientWidth": 600
++    },
++    ".view.active": {
++      "x": 40,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 40,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 150,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 40,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 40,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 40,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 600,
++      "height": 58,
++      "scrollWidth": 600,
++      "clientWidth": 600
++    },
++    "viewport": {
++      "width": 600,
++      "height": 900
++    },
++    "documentScrollWidth": 600
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 839,
++      "height": 900,
++      "scrollWidth": 839,
++      "clientWidth": 839
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 839,
++      "height": 842,
++      "scrollWidth": 839,
++      "clientWidth": 839
++    },
++    ".view.active": {
++      "x": 159.5,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 159.5,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 269.5,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 159.5,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 159.5,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 159.5,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 839,
++      "height": 58,
++      "scrollWidth": 839,
++      "clientWidth": 839
++    },
++    "viewport": {
++      "width": 839,
++      "height": 900
++    },
++    "documentScrollWidth": 839
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 840,
++      "height": 900,
++      "scrollWidth": 840,
++      "clientWidth": 840
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 840,
++      "height": 842,
++      "scrollWidth": 840,
++      "clientWidth": 840
++    },
++    ".view.active": {
++      "x": 160,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 160,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 270,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 160,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 160,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 160,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 840,
++      "height": 58,
++      "scrollWidth": 840,
++      "clientWidth": 840
++    },
++    "viewport": {
++      "width": 840,
++      "height": 900
++    },
++    "documentScrollWidth": 840
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 768,
++      "height": 1024,
++      "scrollWidth": 768,
++      "clientWidth": 768
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 768,
++      "height": 966,
++      "scrollWidth": 768,
++      "clientWidth": 768
++    },
++    ".view.active": {
++      "x": 124,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 124,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 234,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 124,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 124,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 124,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 966,
++      "width": 768,
++      "height": 58,
++      "scrollWidth": 768,
++      "clientWidth": 768
++    },
++    "viewport": {
++      "width": 768,
++      "height": 1024
++    },
++    "documentScrollWidth": 768
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 1024,
++      "height": 768,
++      "scrollWidth": 1024,
++      "clientWidth": 1024
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 1024,
++      "height": 710,
++      "scrollWidth": 1024,
++      "clientWidth": 1024
++    },
++    ".view.active": {
++      "x": 252,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 252,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 362,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 252,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 252,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 252,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 710,
++      "width": 1024,
++      "height": 58,
++      "scrollWidth": 1024,
++      "clientWidth": 1024
++    },
++    "viewport": {
++      "width": 1024,
++      "height": 768
++    },
++    "documentScrollWidth": 1024
++  },
++  {
++    "#app": {
++      "x": 0,
++      "y": 0,
++      "width": 1440,
++      "height": 900,
++      "scrollWidth": 1440,
++      "clientWidth": 1440
++    },
++    "#main": {
++      "x": 0,
++      "y": 0,
++      "width": 1440,
++      "height": 842,
++      "scrollWidth": 1440,
++      "clientWidth": 1440
++    },
++    ".view.active": {
++      "x": 460,
++      "y": 14,
++      "width": 520,
++      "height": 777,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".now": {
++      "x": 460,
++      "y": 14,
++      "width": 520,
++      "height": 48,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".wheel-wrap": {
++      "x": 570,
++      "y": 68,
++      "width": 300,
++      "height": 300,
++      "scrollWidth": 300,
++      "clientWidth": 300
++    },
++    ".step-row": {
++      "x": 460,
++      "y": 376,
++      "width": 520,
++      "height": 42,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".beats": {
++      "x": 460,
++      "y": 428,
++      "width": 520,
++      "height": 22,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    ".main-actions": {
++      "x": 460,
++      "y": 507,
++      "width": 520,
++      "height": 92,
++      "scrollWidth": 520,
++      "clientWidth": 520
++    },
++    "#nav": {
++      "x": 0,
++      "y": 842,
++      "width": 1440,
++      "height": 58,
++      "scrollWidth": 1440,
++      "clientWidth": 1440
++    },
++    "viewport": {
++      "width": 1440,
++      "height": 900
++    },
++    "documentScrollWidth": 1440
++  }
++]
+diff --git a/docs/studio-edition/evidence/1.2/q15-touch-targets.json b/docs/studio-edition/evidence/1.2/q15-touch-targets.json
+new file mode 100644
+index 0000000..b80f152 100644
+--- /dev/null
++++ b/docs/studio-edition/evidence/1.2/q15-touch-targets.json
+@@ -0,0 +1,106 @@
++{
++  "metro": [
++    {
++      "name": "−5",
++      "width": 56,
++      "height": 42
++    },
++    {
++      "name": "−1",
++      "width": 56,
++      "height": 42
++    },
++    {
++      "name": "Escribir BPM",
++      "width": 56,
++      "height": 42
++    },
++    {
++      "name": "+1",
++      "width": 56,
++      "height": 42
++    },
++    {
++      "name": "+5",
++      "width": 56,
++      "height": 42
++    },
++    {
++      "name": "TAP",
++      "width": 171,
++      "height": 92
++    },
++    {
++      "name": "▶ Iniciar",
++      "width": 167,
++      "height": 92
++    },
++    {
++      "name": "Detectar BPM Analiza un MP3 o busca el BPM de un video ›",
++      "width": 358,
++      "height": 70
++    },
++    {
++      "name": "+ Guardar este tempo en la biblioteca",
++      "width": 286.33,
++      "height": 40
++    },
++    {
++      "name": "⏱Metrónomo",
++      "width": 130,
++      "height": 57
++    },
++    {
++      "name": "♫Biblioteca",
++      "width": 130,
++      "height": 57
++    },
++    {
++      "name": "☰Playlists",
++      "width": 130,
++      "height": 57
++    }
++  ],
++  "library": [
++    {
++      "name": "Respaldo",
++      "width": 86.77,
++      "height": 35
++    },
++    {
++      "name": "+ Canción",
++      "width": 89.75,
++      "height": 35
++    },
++    {
++      "name": "Opciones",
++      "width": 34,
++      "height": 36
++    },
++    {
++      "name": "Opciones",
++      "width": 34,
++      "height": 36
++    },
++    {
++      "name": "Opciones",
++      "width": 34,
++      "height": 36
++    },
++    {
++      "name": "⏱Metrónomo",
++      "width": 130,
++      "height": 57
++    },
++    {
++      "name": "♫Biblioteca",
++      "width": 130,
++      "height": 57
++    },
++    {
++      "name": "☰Playlists",
++      "width": 130,
++      "height": 57
++    }
++  ]
++}
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+index 814a36e..e239d63 100644
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -1,11 +1,11 @@
+ # Progreso y autorizaciones
+ 
+-Corte 2026-12-13 · master · ff29fb9 · 1.1 integrada técnicamente y pendiente de validación física/aceptación; 1.2 pendiente. El propietario autorizó integración técnica de 1.1 y ejecución de 1.2. No hay autorización de commit o push. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
++Corte 2026-12-13 · master · ff29fb9 · 1.1 integrada técnicamente y pendiente de validación física/aceptación; 1.2 en revisión. El propietario autorizó integración técnica de 1.1 y ejecución de 1.2. No hay autorización de commit o push. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
+ 
+ |Fase|Estado|Unidades y dependencia directa|Cierre requerido|
+ |---|---|---|---|
+ |F0 Definición del producto|0.1 y 0.2 aceptadas, 0.3 aplazada|0.1 ← —<br>0.2 ← 0.1<br>0.3 ← 0.2|Paridad, estrategia de firma e infraestructura|
+-|F1 Fundamentos y marca|1.1 implementada · pendiente física/aceptación; 1.2 pendiente|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
++|F1 Fundamentos y marca|1.1 implementada · pendiente física/aceptación; 1.2 en revisión|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
+ |F2 Shell y navegación|Pendiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
+ |F3 Metrónomo|Pendiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
+ |F4 Audio y reproducción persistente|Pendiente|4.1 ← 3.2<br>4.2 ← 4.1<br>4.3 ← 4.2|Audio físico y bloqueo|
+@@ -28,7 +28,7 @@ Todas las columnas de aprobación comienzan sin conceder. No inferir permisos de
+ |0.2|Aceptada|S|[Dictamen 0.2](12-UPDATE-AND-DISTRIBUTION.md#dictamen-02--continuidad-y-plan-de-distribución) · ff29fb9 · Q18/Q22 parciales|Pendiente de revisión independiente|Aceptación definitiva expresa del propietario en este chat, 2026-12-11|— / —|
+ |0.3|Aplazada por el propietario|S|Identidad permanente y copia cifrada original preservadas. Workflow privado sin firma y firmador local preparados. Copia portátil adicional guiada. Pendientes creación interactiva, recuperación en otro equipo, ejecución remota autorizada y firma verificada del candidato.|—|—|— / —|
+ |1.1|Implementada · pendiente física y de aceptación|T|[Inventario, Q0/Q1 y matriz](13-INVENTARIO-1-1.md) · ff29fb9|Pendiente de revisión independiente|A · Compás abierto aprobada. Distribución autorizada bajo condición de verificación para Nunito 5.2.5, Lucide Static 0.468.0 y Anime.js 3.2.2. Anime.js permanece como candidato.|— / —|
+-|1.2|Pendiente|Q|—|—|—|— / —|
++|1.2|En revisión · pendiente de aprobación independiente|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff completo](evidence/1.2/full-diff.patch) · ff29fb9|Pendiente de revisión independiente|El propietario autorizó integración técnica de 1.1 y ejecución de 1.2 en este chat, 2026-12-13. Validaciones físicas pendientes.|— / —|
+ |1.3|Pendiente|S|—|—|—|— / —|
+ |1.4|Pendiente|S|—|—|—|— / —|
+ |2.1|Pendiente|S|—|—|—|— / —|
+@@ -107,3 +107,17 @@ Obtenidos paquetes exactos con npm pack --ignore-scripts. Incorporados tres WOFF
+ A · Compás abierto aplicada a SVG, logotipos trazados a partir de Nunito 800, lanzadores Android y splash de ventana. Se verificaron los archivos originales de Nunito y Lucide, incluidos siete iconos de personalización de playlists, y se conservaron sus licencias. Anime.js 3.2.2 pasó el sondeo de escritorio como script clásico offline y la comprobación de cancelación. Permanece fuera de la aplicación hasta verificar WebView mínimo, Android reciente y Safari objetivo. El [inventario definitivo](13-INVENTARIO-1-1.md) registra los hashes, las diferencias del artefacto oficial y la matriz de verificación.
+ 
+ Q0 · 33 unitarios, 25 de navegador Chromium con MP3 sintético y 23 de WebKit Windows con dos omisiones, cero fallos en esas corridas. Q1 · verificación de recursos, pruebas offline, capturas simuladas y compilación aislada de recursos Android completadas. Pendientes físicos · lanzador y splash en dispositivos Android, transición al WebView y compatibilidad del candidato Anime.js en los motores objetivo. Revisión independiente y aceptación del propietario pendientes. 0.3, 9.3 y 9.4 siguen aplazadas. 1.2 permanece pendiente.
++
++### Ejecución 1.2 · 2026-12-13
++
++El propietario autorizó integrar técnicamente 1.1 y ejecutar exclusivamente 1.2. Se agregaron tres capas Black & Mint, base Nunito local y el helper clásico de trece iconos Lucide locales permitidos. `style.css` solo recibió alias; HTML enlaza recursos locales y conserva handlers y estructura. Anime.js no se integró.
++
++Q0 · `node --test --test-reporter=spec "tests/*.test.js"`: 37/37; `node --test tests/studio.browser.cjs`: 9/9 con Playwright y Chrome 159.0.8154.58 (canal `chrome`). Playwright necesitó autorización limitada a loopback; el arnés bloqueó destinos externos. `git diff --check` y `git diff --cached --check`: código 0; Git mostró avisos de conversión LF/CRLF en copias de trabajo. Sin instalación.
++
++Q1 · SHA-256 de 3 fuentes y 13 SVG coincide con el inventario 1.1; Nunito suma 49.304 B y los SVG 6.372 B. El navegador verificó los tres pesos, recarga local, cero solicitudes externas, fallback del sistema al bloquear WOFF2 y continuidad de la app al bloquear icons.js. La geometría de los paths de los trece iconos coincide con los archivos fuente. Capturas antes/después en `evidence/1.2/`.
++
++Contraste sRGB sobre `--raised`: texto 15,52:1; texto secundario/borde funcional 7,09:1; acción 10,34:1; peligro 5,87:1; negro sobre acción 12,53:1; foco sobre `--canvas` 15,51:1. El divisor decorativo es 1,28:1 y se usa solo en separaciones no funcionales. Foco de teclado medido en 3 px, con `:focus` de respaldo fuera de `@supports`.
++
++Q15 · 11 viewports de 320×568 a 1440×900, orientación 568×320, título de 80 caracteres y raíz tipográfica simulada al 200%; sin scroll horizontal y sin diferencias de posición/tamaño en los controles comparados. El alto intrínseco de `.view.active` disminuye 20 px en 320×568 por métricas de Nunito. Todos los objetivos medidos superan 24×24 CSS px, pero pasos (56×42), iconos heredados (34–44 px de alto) y botones pequeños de Biblioteca quedan bajo la propuesta de 48 px; se preservaron sus cajas. No hay campo de notas de 500 caracteres en estas pantallas.
++
++La prueba física de WebView antiguo, zoom real del navegador, áreas seguras, TalkBack, VoiceOver y revisión en Android/Safari siguen pendientes. 1.2 queda **En revisión**, pendiente de dictamen independiente y aprobación del propietario; sin APK, staging, commit, push ni avance a 1.3/1.4.

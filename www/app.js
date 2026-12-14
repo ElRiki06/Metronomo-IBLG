@@ -3,14 +3,14 @@
 
   /* JS deliberadamente conservador (sin ?., ??, async) para WebViews antiguos de Android. */
 
-  var STORE_KEY = 'setlisttempo.v1';
+  var data = window.SetlistData;
+  var preferences = window.SetlistPreferences.create();
   var MIN_BPM = 30, MAX_BPM = 300, DEG_PER_BPM = 3; // 360 grados = 120 BPM
 
   /* ================= utilidades ================= */
   function $(id) { return document.getElementById(id); }
   function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
   function roundBpm(v) { return Math.round(v); }
-  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   var ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ESC[c]; }); }
   function fmt(b) { return String(roundBpm(b)); }
@@ -26,74 +26,63 @@
   }
 
   /* ================= estado persistente ================= */
-  function sanitizeSong(s) {
-    if (!s || typeof s.title !== 'string' || !s.title.trim()) return null;
-    var bpm = parseFloat(s.bpm);
-    if (!isFinite(bpm)) return null;
-    return {
-      id: String(s.id || uid()),
-      title: s.title.trim().slice(0, 80),
-      artist: String(s.artist || '').slice(0, 80),
-      bpm: clamp(roundBpm(bpm), MIN_BPM, MAX_BPM),
-      beats: clamp(parseInt(s.beats, 10) || 4, 1, 12),
-      notes: String(s.notes || '').slice(0, 500),
-      created: s.created || Date.now()
-    };
+  var repository = data.createRepository();
+  var opened = repository.read();
+  var state = opened.value, persistedBpm = state.bpm;
+  var saveTimer = null, sessionPending = false, storageConflict = false;
+
+  function storageMessage(reason) {
+    if (reason === 'quota') return 'No hay espacio para guardar. Conserva los datos y vuelve a intentar.';
+    if (reason === 'conflict') return 'Otra pestaña cambió la biblioteca. Guarda una copia de lo pendiente y recarga.';
+    if (reason === 'invalid') return 'No se pudo validar la biblioteca. El original se conserva en Respaldo.';
+    return 'No se pudo acceder al almacenamiento. Vuelve a intentar cuando esté disponible.';
   }
-  function sanitizeSongs(arr) {
-    var out = [];
-    if (!Array.isArray(arr)) return out;
-    for (var i = 0; i < arr.length; i++) { var s = sanitizeSong(arr[i]); if (s) out.push(s); }
-    return out;
+
+  function reportStorageFailure(reason) {
+    if (isModalOpen() && $('f-err')) setErr(storageMessage(reason));
+    else toast(storageMessage(reason));
   }
-  function sanitizePlaylists(arr) {
-    var out = [];
-    if (!Array.isArray(arr)) return out;
-    for (var i = 0; i < arr.length; i++) {
-      var p = arr[i];
-      if (!p || typeof p.name !== 'string' || !p.name.trim()) continue;
-      out.push({
-        id: String(p.id || uid()),
-        name: p.name.trim().slice(0, 60),
-        songIds: Array.isArray(p.songIds) ? p.songIds.map(String) : []
-      });
+
+  function commitCatalog(change) {
+    var draft = data.copy(state);
+    change(draft);
+    return save(draft);
+  }
+
+  function save(draft) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    draft = draft || state;
+    var result = storageConflict ? { ok: false, reason: 'conflict' } : repository.commit({
+      songs: draft.songs, playlists: draft.playlists, bpm: persistedBpm,
+      beats: state.beats, sound: state.sound
+    });
+    if (!result.ok) {
+      if (result.reason === 'conflict') storageConflict = true;
+      reportStorageFailure(result.reason);
+      return false;
     }
-    return out;
+    sessionPending = false;
+    state.songs = result.value.songs;
+    state.playlists = result.value.playlists;
+    return true;
   }
-  function normalize(d) {
-    d = d || {};
-    var st = {
-      songs: sanitizeSongs(d.songs),
-      playlists: sanitizePlaylists(d.playlists),
-      bpm: clamp(roundBpm(parseFloat(d.bpm) || 100), MIN_BPM, MAX_BPM),
-      beats: clamp(parseInt(d.beats, 10) || 4, 1, 12),
-      sound: d.sound !== false
-    };
-    pruneMissing(st);
-    return st;
+
+  function flushSession() {
+    if (sessionPending) save();
   }
-  function pruneMissing(st) {
-    var ids = Object.create(null);
-    st.songs.forEach(function (s) { ids[s.id] = true; });
-    st.playlists.forEach(function (p) {
-      p.songIds = p.songIds.filter(function (id) { return ids[id]; });
+  function saveSoon() {
+    sessionPending = true;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(flushSession, 250);
+  }
+
+  function editPlaylist(id, change) {
+    return commitCatalog(function (draft) {
+      var playlist = draft.playlists.find(function (item) { return item.id === id; });
+      change(playlist);
     });
   }
-  function load() {
-    try {
-      var raw = localStorage.getItem(STORE_KEY);
-      if (raw) return normalize(JSON.parse(raw));
-    } catch (e) {}
-    return normalize({});
-  }
-  var state = load();
-var persistedBpm = state.bpm;
-  var saveTimer = null;
-  function save() {
- var snapshot = { songs: state.songs, playlists: state.playlists, bpm: persistedBpm, beats: state.beats, sound: state.sound };
- try { localStorage.setItem(STORE_KEY, JSON.stringify(snapshot)); } catch (e) {}
-}
-  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); }
 
   function songById(id) { for (var i = 0; i < state.songs.length; i++) if (state.songs[i].id === id) return state.songs[i]; return null; }
   function plById(id) { for (var i = 0; i < state.playlists.length; i++) if (state.playlists[i].id === id) return state.playlists[i]; return null; }
@@ -203,9 +192,12 @@ var transient = run.catalogBpm;
 if (opts && opts.persist === true) transient = false;
 else if (opts && opts.transient === true) transient = true;
     state.bpm = clamp(roundBpm(v), MIN_BPM, MAX_BPM);
-if (!transient) { run.catalogBpm = false; persistedBpm = state.bpm; }
+    if (!transient) {
+      run.catalogBpm = false;
+      persistedBpm = state.bpm;
+      saveSoon();
+    }
     renderMetro();
-    saveSoon();
   }
   function applyCatalogBpm(v) {
 var bpm = roundBpm(v);
@@ -240,9 +232,23 @@ function setBeats(n) {
       if (total > 0) setBpm(Math.round(60000 / (total / (taps.length - 1))), { persist: true });
     }
     var b = $('btn-tap');
-    b.classList.add('pulse');
-    setTimeout(function () { b.classList.remove('pulse'); }, 90);
-    try { if (navigator.vibrate) navigator.vibrate(8); } catch (e) {}
+    if (window.SetlistFeedback) window.SetlistFeedback.emit('tap');
+    if (window.SetlistMotion && typeof window.SetlistMotion.run === 'function') {
+      window.SetlistMotion.run({
+        scope: 'tap-tempo',
+        key: 'micro',
+        nodes: [b],
+        commit: function () { b.classList.add('pulse'); },
+        animate: function (motion) {
+          var timer = setTimeout(motion.done, motion.duration);
+          return function () { clearTimeout(timer); };
+        },
+        settle: function () { b.classList.remove('pulse'); }
+      });
+    } else {
+      b.classList.add('pulse');
+      setTimeout(function () { b.classList.remove('pulse'); }, 90);
+    }
   }
 
   /* ---- rueda ---- */
@@ -259,6 +265,11 @@ function setBeats(n) {
     }
   }
   var wheel = $('wheel'), drag = null;
+  function feedbackDial(value) {
+    if (window.SetlistFeedback && typeof window.SetlistFeedback.emit === 'function') {
+      window.SetlistFeedback.emit('dial', value);
+    }
+  }
   function angleOf(pt) {
     var r = wheel.getBoundingClientRect();
     return Math.atan2(pt.clientY - (r.top + r.height / 2), pt.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
@@ -272,7 +283,10 @@ function setBeats(n) {
     drag.last = a;
     drag.acc = clamp(drag.acc + d / DEG_PER_BPM, MIN_BPM, MAX_BPM);
     var v = Math.round(drag.acc);
-    if (v !== state.bpm) setBpm(v);
+    if (v !== state.bpm) {
+      setBpm(v);
+      feedbackDial(v);
+    }
   }
   function dragEnd() { drag = null; }
 
@@ -283,7 +297,12 @@ function setBeats(n) {
   wheel.addEventListener('mousedown', function (e) { e.preventDefault(); dragStart(e); });
   document.addEventListener('mousemove', function (e) { if (drag) dragMove(e); });
   document.addEventListener('mouseup', dragEnd);
-  wheel.addEventListener('wheel', function (e) { e.preventDefault(); setBpm(state.bpm + (e.deltaY < 0 ? 1 : -1)); }, { passive: false });
+  wheel.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    var before = state.bpm;
+    setBpm(before + (e.deltaY < 0 ? 1 : -1));
+    if (state.bpm !== before) feedbackDial(state.bpm);
+  }, { passive: false });
 
   var tapBtn = $('btn-tap');
   tapBtn.addEventListener('touchstart', function (e) { e.preventDefault(); tap(); }, { passive: false });
@@ -303,6 +322,7 @@ run.catalogBpm = false;
     beatIdx = beatIdx % state.beats;
     renderBeats();
     renderMetro();
+    sessionPending = true;
     save();
   }
   function syncListIndex() {
@@ -332,8 +352,11 @@ run.catalogBpm = false;
     loadSong(pl.songIds[i]);
   }
   function deleteSong(id) {
-    state.songs = state.songs.filter(function (s) { return s.id !== id; });
-    pruneMissing(state);
+    if (!commitCatalog(function (draft) {
+      draft.songs = draft.songs.filter(function (s) { return s.id !== id; });
+      data.pruneMissing(draft);
+    })) return;
+    closeModal();
     Object.keys(playlistView.undo).forEach(function (playlistId) {
       var history = playlistView.undo[playlistId];
       history.items = history.items.filter(function (entry) { return entry.id !== id; });
@@ -342,7 +365,6 @@ run.catalogBpm = false;
     if (playlistView.detached && playlistView.detached.entry.id === id) playlistView.detached = null;
     if (run.current === id) run.current = null;
     syncListIndex();
-    save();
     renderAll();
     focusLibrarySong();
   }
@@ -557,10 +579,9 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     openPlaylist(null);
   }
 
-  function refreshPlaylist(pl, focusIndex, action) {
+  function refreshPlaylist(focusIndex, action) {
     var top = $('main').scrollTop;
     syncListIndex();
-    save();
     renderMetro();
     renderPlaylists();
     $('main').scrollTop = top;
@@ -581,15 +602,21 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
   function movePlaylistSong(pl, from, to, action) {
     var ids = pl.songIds;
     if (from === to || !ids[from] || to < 0 || to >= ids.length) return;
-    ids.splice(to, 0, ids.splice(from, 1)[0]);
+    if (!editPlaylist(pl.id, function (draft) {
+      draft.songIds.splice(to, 0, draft.songIds.splice(from, 1)[0]);
+    })) {
+      // Drag already moved the row for its preview. Restore the durable order.
+      if (!action) refreshPlaylist();
+      return;
+    }
     if (run.list && run.list.id === pl.id) {
       var active = run.list.index;
       if (active === from) run.list.index = to;
       else if (from < active && active <= to) run.list.index--;
       else if (to <= active && active < from) run.list.index++;
     }
-    refreshPlaylist(pl, to, action);
-    announcePlaylist(songById(ids[to]).title + ', posición ' + (to + 1) + ' de ' + ids.length);
+    refreshPlaylist(to, action);
+    announcePlaylist(songById(ids[from]).title + ', posición ' + (to + 1) + ' de ' + ids.length);
   }
 
   function renderPlaylistUndo() {
@@ -611,35 +638,40 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     if (!id) return;
     var entry = { id: id, index: index, previous: ids[index - 1], next: ids[index + 1],
       remaining: ids.filter(function (songId) { return songId === id; }).length - 1 };
+    if (!editPlaylist(pl.id, function (draft) { draft.songIds.splice(index, 1); })) return;
     var history = playlistView.undo[pl.id];
     if (!history) history = playlistView.undo[pl.id] = { items: [] };
     history.items.push(entry);
     clearTimeout(history.timer);
     history.timer = setTimeout(function () {
       if (run.plOpen === pl.id && $('pl-undo').contains(document.activeElement)) {
-        focusWithoutScroll(pl.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
+        var current = plById(pl.id);
+        focusWithoutScroll(current && current.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
       }
       discardPlaylistUndo(pl.id);
       renderPlaylistUndo();
     }, 15000);
-    ids.splice(index, 1);
     if (run.list && run.list.id === pl.id) {
       if (run.list.index > index) run.list.index--;
-      if (run.current === id && ids.indexOf(id) < 0) playlistView.detached = { playlist: pl.id, entry: entry };
+      if (run.current === id && entry.remaining === 0) playlistView.detached = { playlist: pl.id, entry: entry };
     }
-    refreshPlaylist(pl, Math.min(index, ids.length - 1), 'pl-remove');
+    refreshPlaylist(Math.min(index, ids.length - 2), 'pl-remove');
     announcePlaylist('Canción retirada: ' + songById(id).title + '. Deshacer disponible.');
   }
 
   function undoPlaylistRemoval(pl) {
     var history = playlistView.undo[pl.id];
     if (!history) return;
-    var entry = history.items.pop(), song = songById(entry.id), ids = pl.songIds;
+    var entry = history.items[history.items.length - 1], song = songById(entry.id), ids = pl.songIds;
     var detached = playlistView.detached;
     var canRestore = detached && detached.entry === entry && run.current === entry.id && !run.list;
-    if (detached && detached.entry === entry) playlistView.detached = null;
-    if (!history.items.length) discardPlaylistUndo(pl.id);
+    function consumeUndo() {
+      history.items.pop();
+      if (detached && detached.entry === entry) playlistView.detached = null;
+      if (!history.items.length) discardPlaylistUndo(pl.id);
+    }
     if (!song || ids.filter(function (id) { return id === entry.id; }).length > entry.remaining) {
+      consumeUndo();
       renderPlaylistUndo();
       if (!history.items.length) focusWithoutScroll(pl.songIds.length ? $('pl-edit') : $('pl-empty').querySelector('button'));
       announcePlaylist(song ? 'La canción ya está en la playlist.' : 'La canción ya no está en tu biblioteca.');
@@ -650,10 +682,11 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       var previous = ids.indexOf(entry.previous);
       index = previous >= 0 && previous === ids.lastIndexOf(entry.previous) ? previous + 1 : Math.min(entry.index, ids.length);
     }
-    ids.splice(index, 0, entry.id);
+    if (!editPlaylist(pl.id, function (draft) { draft.songIds.splice(index, 0, entry.id); })) return;
+    consumeUndo();
     if (canRestore) run.list = { id: pl.id, index: index };
     else if (run.list && run.list.id === pl.id && run.list.index >= index) run.list.index++;
-    refreshPlaylist(pl, index, history.items.length ? null : (playlistView.editing ? 'pl-remove' : 'pl-play-from'));
+    refreshPlaylist(index, history.items.length ? null : (playlistView.editing ? 'pl-remove' : 'pl-play-from'));
     announcePlaylist(song.title + ' restaurada en la posición ' + (index + 1));
   }
   function renderAll() { renderMetro(); renderLibrary(); renderPlaylists(); }
@@ -776,10 +809,10 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
   });
 
   function confirmModal(msg, okLabel, yes) {
-    openModal('<h3>Confirmar eliminación</h3><p id="modal-question">' + esc(msg) + '</p><div class="modal-actions">' +
+    openModal('<h3>Confirmar eliminación</h3><p id="modal-question">' + esc(msg) + '</p><div id="f-err" class="err" role="status"></div><div class="modal-actions">' +
       '<button class="btn" data-m="cancel">Cancelar</button>' +
       '<button class="btn danger" data-m="yes">' + esc(okLabel) + '</button></div>', { focus: '[data-m="cancel"]' });
-    modalApi = { cancel: closeModal, yes: function () { closeModal(); yes(); } };
+    modalApi = { cancel: closeModal, yes: yes };
   }
   function textModal(title, label, value, okLabel, cb, options) {
     openModal('<h3>' + esc(title) + '</h3><label>' + esc(label) +
@@ -793,7 +826,10 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       ok: function () {
         var v = $('f-text').value.trim();
         if (!v) { setErr('Escribe un nombre.'); return; }
-        closeModal(); cb(v);
+        var afterSave = cb(v);
+        if (afterSave === false) return;
+        closeModal();
+        if (afterSave) afterSave();
       }
     };
   }
@@ -836,21 +872,23 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
         var v = parseFloat(String($('f-bpm').value).replace(',', '.'));
         if (!title) { setErr('Falta el título.'); return; }
         if (!isFinite(v) || v < MIN_BPM || v > MAX_BPM) { setErr('El tempo debe estar entre ' + MIN_BPM + ' y ' + MAX_BPM + '.'); return; }
-        var data = {
+        var fields = {
           title: title,
           artist: $('f-artist').value.trim(),
           bpm: roundBpm(v),
           beats: parseInt($('f-beats').value, 10) || 4,
           notes: $('f-notes').value.trim()
         };
-        if (song) {
-          Object.assign(song, data);
-        } else {
-          var ns = sanitizeSong(Object.assign({ id: uid(), created: Date.now() }, data));
-          state.songs.push(ns);
-          if (fromMetro) run.current = ns.id;
-        }
-        save();
+        var id = song ? song.id : data.nextId(state.songs);
+        if (!commitCatalog(function (draft) {
+          if (song) {
+            var savedSong = draft.songs.find(function (item) { return item.id === id; });
+            Object.assign(savedSong, fields);
+          } else {
+            draft.songs.push(Object.assign({ id: id, created: Date.now() }, fields));
+          }
+        })) return;
+        if (!song && fromMetro) run.current = id;
         closeModal();
         renderAll();
         if (song && !fromMetro) focusLibrarySong(song.id);
@@ -877,18 +915,17 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     };
   }
 
-  function createPlaylist(name, songIds) {
-    var id = uid();
-    while (plById(id)) id = uid();
-    var pl = { id: id, name: name, songIds: songIds.slice() };
-    state.playlists.push(pl);
-    save();
-    return pl;
+  function createPlaylist(name, songIds, visual) {
+    var pl = { id: data.nextId(state.playlists), name: name, songIds: songIds.slice() };
+    var normalized = data.appearance(visual);
+    if (normalized) pl.appearance = normalized;
+    return commitCatalog(function (draft) { draft.playlists.push(pl); }) ? pl : null;
   }
 
   function newPlaylist(cb, trigger) {
     textModal('Nueva playlist', 'Nombre', '', 'Crear', function (name) {
-      cb(createPlaylist(name, []));
+      var pl = createPlaylist(name, []);
+      return pl ? function () { cb(pl); } : false;
     }, { trigger: trigger });
   }
   function addToPlaylistModal(songId) {
@@ -897,19 +934,29 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       h += '<button class="btn" data-m="pick" data-id="' + esc(p.id) + '">' + esc(p.name) + '</button>';
     });
     h += '<button class="btn" data-m="newpl">+ Nueva playlist</button></div>' +
+      '<div id="f-err" class="err" role="status"></div>' +
       '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>';
     openModal(h);
-    function addTo(p) {
-      if (p.songIds.indexOf(songId) >= 0) { toast('Ya está en "' + p.name + '"'); return; }
-      p.songIds.push(songId);
-      save();
+    function addedTo(p) {
       renderPlaylists();
       toast('Agregada a "' + p.name + '"');
     }
     modalApi = {
       cancel: closeModal,
-      pick: function (el) { var p = plById(el.getAttribute('data-id')); closeModal(); if (p) addTo(p); },
-      newpl: function () { newPlaylist(function (p) { addTo(p); }); }
+      pick: function (el) {
+        var p = plById(el.getAttribute('data-id'));
+        if (!p) return;
+        if (p.songIds.indexOf(songId) >= 0) { closeModal(); toast('Ya está en "' + p.name + '"'); return; }
+        if (!editPlaylist(p.id, function (draft) { draft.songIds.push(songId); })) return;
+        closeModal();
+        addedTo(p);
+      },
+      newpl: function () {
+        textModal('Nueva playlist', 'Nombre', '', 'Crear', function (name) {
+          var p = createPlaylist(name, [songId]);
+          return p ? function () { addedTo(p); } : false;
+        });
+      }
     };
   }
   function searchable(text) {
@@ -937,6 +984,7 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       }).join('') + '<p id="pl-picker-empty" class="empty hidden">Sin coincidencias</p></div>' +
       '<p id="pl-picker-results" class="sr-only" role="status"></p>' +
       '<div class="pl-picker-footer"><p id="pl-picker-count" role="status"></p>' +
+      '<div id="f-err" class="err" role="status"></div>' +
       '<div class="modal-actions"><button class="btn" data-m="cancel">Cancelar</button>' +
       '<button id="pl-picker-add" class="btn primary" data-m="ok" disabled></button></div></div>',
       { picker: true, trigger: trigger });
@@ -965,16 +1013,18 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     modalApi = {
       cancel: closeModal,
       ok: function () {
-        if (plById(pl.id) !== pl) { closeModal(); return; }
-        var boxes = list.querySelectorAll('input:checked:enabled'), added = 0;
-        var wasEmpty = !pl.songIds.length;
+        var current = plById(pl.id);
+        if (!current) { closeModal(); return; }
+        var boxes = list.querySelectorAll('input:checked:enabled'), ids = [];
+        var wasEmpty = !current.songIds.length;
         for (var i = 0; i < boxes.length; i++) {
           var id = boxes[i].getAttribute('data-id');
-          if (songById(id) && pl.songIds.indexOf(id) < 0) { pl.songIds.push(id); added++; }
+          if (songById(id) && current.songIds.indexOf(id) < 0) ids.push(id);
         }
-        if (!added) return;
+        var added = ids.length;
+        if (!added || !editPlaylist(pl.id, function (draft) { draft.songIds = draft.songIds.concat(ids); })) return;
         closeModal();
-        refreshPlaylist(pl);
+        refreshPlaylist();
         if (wasEmpty) focusWithoutScroll($('pl-actions').querySelector('[data-action="pl-add-songs"]'));
         announcePlaylist(songCount(added) + (added === 1 ? ' agregada' : ' agregadas'));
       }
@@ -1005,25 +1055,33 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
       cancel: closeModal,
       rename: function () {
         textModal('Renombrar playlist', 'Nombre', pl.name, 'Guardar', function (name) {
-          pl.name = name;
-          refreshPlaylist(pl);
-          announcePlaylist('Playlist renombrada');
+          if (!editPlaylist(pl.id, function (draft) { draft.name = name; })) return false;
+          return function () {
+            refreshPlaylist();
+            announcePlaylist('Playlist renombrada');
+          };
         });
       },
       duplicate: function () {
         textModal('Duplicar playlist', 'Nombre', copyPlaylistName(pl.name), 'Duplicar', function (name) {
-          rememberPlaylistScroll();
-          openPlaylist(createPlaylist(name, pl.songIds).id);
-          announcePlaylist('Playlist duplicada');
+          var duplicate = createPlaylist(name, pl.songIds, pl.appearance);
+          if (!duplicate) return false;
+          return function () {
+            rememberPlaylistScroll();
+            openPlaylist(duplicate.id);
+            announcePlaylist('Playlist duplicada');
+          };
         });
       },
       del: function () {
         confirmModal('¿Eliminar la playlist "' + pl.name + '"? Las canciones siguen en tu biblioteca.', 'Eliminar', function () {
-          state.playlists = state.playlists.filter(function (p) { return p.id !== pl.id; });
+          if (!commitCatalog(function (draft) {
+            draft.playlists = draft.playlists.filter(function (p) { return p.id !== pl.id; });
+          })) return;
+          closeModal();
           discardPlaylistUndo(pl.id);
           delete playlistView.detailScroll[pl.id];
           syncListIndex();
-          save();
           renderMetro();
           openPlaylist(null);
           announcePlaylist('Playlist eliminada');
@@ -1032,42 +1090,69 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
     };
   }
   function backupModal(trigger) {
-    var json = JSON.stringify({ app: 'setlist-tempo', version: 1, songs: state.songs, playlists: state.playlists });
+    var json = data.exportBackup(state);
+    var recovery = opened.status === 'invalid' ? opened.raw : null;
+    var recoveryField = recovery === null ? '' :
+      '<p role="status">' + esc(storageMessage('invalid')) + '</p>' +
+      '<label>Texto original<textarea id="f-recovery" rows="4" readonly></textarea></label>' +
+      '<button class="btn" data-m="copy-original">Copiar original</button>';
+    var warning = storageConflict ? storageMessage('conflict') :
+      opened.status === 'unavailable' ? storageMessage('unavailable') :
+      opened.pruned ? 'Se encontraron ' + opened.pruned + ' referencias ausentes al abrir la biblioteca.' : '';
+    var confirmation = null;
     openModal('<h3>Respaldo</h3>' +
       '<p class="hint">Copia este texto y guárdalo (notas, correo, chat). Para restaurar o pasar tus datos a otro teléfono, pégalo aquí y toca Importar: se agregan las canciones y playlists que falten.</p>' +
-      '<textarea id="f-backup" rows="7">' + esc(json) + '</textarea><div id="f-err" class="err"></div>' +
+      recoveryField + (warning ? '<p role="status">' + esc(warning) + '</p>' : '') +
+      '<textarea id="f-backup" rows="7">' + esc(json) + '</textarea><div id="f-err" class="err" role="status"></div>' +
       '<div class="modal-actions"><button class="btn" data-m="copy">Copiar</button>' +
       '<button class="btn primary" data-m="import">Importar</button></div>' +
       '<div class="modal-actions"><button class="btn" data-m="cancel">Cerrar</button></div>', { trigger: trigger });
-    function fallbackCopy() {
-      try { var ta = $('f-backup'); ta.select(); document.execCommand('copy'); toast('Copiado'); }
-      catch (e) { toast('Selecciona el texto y cópialo'); }
+    if (recovery !== null) $('f-recovery').value = recovery;
+    function copyText(value, field) {
+      function fallback() {
+        try {
+          $(field).select();
+          toast(document.execCommand('copy') ? 'Copiado' : 'Selecciona el texto y cópialo');
+        } catch (error) { toast('Selecciona el texto y cópialo'); }
+      }
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(value).then(function () { toast('Copiado'); }, fallback);
+          return;
+        }
+      } catch (error) {}
+      fallback();
     }
+    var importButton = document.querySelector('[data-m="import"]');
+    $('f-backup').addEventListener('input', function () {
+      confirmation = null;
+      importButton.textContent = 'Importar';
+      setErr('');
+    });
     modalApi = {
       cancel: closeModal,
-      copy: function () {
-        var v = $('f-backup').value;
-        try {
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(v).then(function () { toast('Copiado'); }, fallbackCopy);
-            return;
-          }
-        } catch (e) {}
-        fallbackCopy();
-      },
+      copy: function () { copyText($('f-backup').value, 'f-backup'); },
+      'copy-original': function () { copyText(recovery, 'f-recovery'); },
       'import': function () {
-        var d;
-        try { d = JSON.parse($('f-backup').value); } catch (e) { setErr('El texto no es un respaldo válido.'); return; }
-        var songs = sanitizeSongs(d && d.songs), pls = sanitizePlaylists(d && d.playlists);
-        if (!songs.length && !pls.length) { setErr('No se encontraron canciones ni playlists.'); return; }
-        var addedS = 0, addedP = 0;
-        songs.forEach(function (s) { if (!songById(s.id)) { state.songs.push(s); addedS++; } });
-        pls.forEach(function (p) { if (!plById(p.id)) { state.playlists.push(p); addedP++; } });
-        pruneMissing(state);
-        save();
+        var raw = $('f-backup').value;
+        var preview = confirmation && confirmation.raw === raw ? confirmation.preview : data.importPreview(raw, state);
+        if (preview.reason) {
+          var message = preview.reason === 'unsupported' ? 'El respaldo pertenece a otra aplicación o versión.' :
+            preview.reason === 'empty' ? 'No se encontraron canciones ni playlists válidas.' : 'El texto no es un respaldo válido.';
+          setErr(message);
+          return;
+        }
+        if (!confirmation && (preview.conflicts || preview.invalid || preview.pruned)) {
+          confirmation = { raw: raw, preview: preview };
+          importButton.textContent = 'Confirmar importación';
+          setErr('Omisiones · Conflictos de ID: ' + preview.conflicts + '. Registros inválidos: ' + preview.invalid +
+            '. Referencias ausentes: ' + preview.pruned + '. Confirma para conservar la biblioteca local y agregar lo válido.');
+          return;
+        }
+        if (preview.added && !save(preview.candidate)) return;
         closeModal();
         renderAll();
-        toast('Importadas: ' + addedS + ' canciones, ' + addedP + ' playlists');
+        toast('Importadas: ' + preview.addedSongs + ' canciones, ' + preview.addedPlaylists + ' playlists');
       }
     };
   }
@@ -1168,12 +1253,44 @@ if (run.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en l
 applyCatalogBpm: applyCatalogBpm,
     showTab: showTab,
     toast: toast,
-    tempoName: tempoName
+    tempoName: tempoName,
+    preferences: preferences
   };
 
   /* ================= arranque ================= */
+  window.addEventListener('pagehide', flushSession);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) flushSession();
+  });
+  window.addEventListener('storage', function (event) {
+    if (event.key !== data.key && event.key !== null) return;
+    if (sessionPending || isModalOpen() || playing || storageConflict) {
+      storageConflict = true;
+      reportStorageFailure('conflict');
+      return;
+    }
+    cancelPlaylistDrag();
+    opened = repository.read();
+    if (opened.status !== 'ok' && opened.status !== 'empty') {
+      reportStorageFailure(opened.status);
+      return;
+    }
+    Object.keys(playlistView.undo).forEach(discardPlaylistUndo);
+    var liveBpm = state.bpm;
+    state = opened.value;
+    persistedBpm = state.bpm;
+    if (run.catalogBpm) state.bpm = liveBpm;
+    if (run.current && !songById(run.current)) run.current = null;
+    if (run.plOpen && !plById(run.plOpen)) run.plOpen = null;
+    syncListIndex();
+    renderBeats();
+    renderAll();
+  });
+
   buildTicks();
   renderBeats();
   renderAll();
+  showTab(preferences.get().startTab);
   updatePlayBtn();
+  if (opened.status === 'invalid' || opened.status === 'unavailable') reportStorageFailure(opened.status);
 })();

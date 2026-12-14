@@ -1,13 +1,12 @@
 :root {
-  --bg: #0e1014;
-  --s1: #171a21;
-  --s2: #222733;
-  --line: #2c3240;
-  --tx: #eef0f4;
-  --mu: #8d96a8;
-  --ac: #ff7a45;
-  --ac2: #4fe0c0;
-  --danger: #ff5d6c;
+  --bg: var(--canvas);
+  --s1: var(--surface);
+  --s2: var(--raised);
+  --line: var(--border-functional);
+  --tx: var(--text);
+  --mu: var(--muted);
+  --ac: var(--action);
+  --ac2: var(--action);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {

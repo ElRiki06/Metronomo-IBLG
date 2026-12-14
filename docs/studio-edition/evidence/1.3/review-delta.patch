@@ -1,0 +1,387 @@
+diff --git a/www/core/data.js b/www/core/data.js
+index 95836fc..bb0f48c 100644
+--- a/www/core/data.js
++++ b/www/core/data.js
+@@ -137,7 +137,7 @@
+     function read() {
+       var raw;
+       try { raw = getStorage().getItem(key); }
+-      catch (error) { baseline = { status: 'unavailable' }; return { status: 'unavailable', value: defaults() }; }
++      catch (error) { return { status: 'unavailable', value: defaults() }; }
+       if (raw === null) {
+         baseline = { status: 'empty', raw: null };
+         return { status: 'empty', value: defaults() };
+@@ -149,9 +149,7 @@
+         { status: 'invalid', value: defaults(), raw: raw };
+     }
+     function commit(next) {
+-      if (!baseline || baseline.status === 'invalid' || baseline.status === 'unavailable') {
+-        return { ok: false, reason: baseline ? baseline.status : 'unavailable' };
+-      }
++      if (baseline && baseline.status === 'invalid') return { ok: false, reason: 'invalid' };
+       var raw, validated;
+       try {
+         validated = decode(next);
+@@ -160,7 +158,8 @@
+       if (raw === undefined || validated.pruned) return { ok: false, reason: 'invalid' };
+       try {
+         var storage = getStorage();
+-        if (storage.getItem(key) !== baseline.raw) return { ok: false, reason: 'conflict' };
++        // Without a known baseline, only an empty slot can accept this snapshot.
++        if (storage.getItem(key) !== (baseline ? baseline.raw : null)) return { ok: false, reason: 'conflict' };
+         storage.setItem(key, raw);
+       } catch (error) { return { ok: false, reason: storageFailure(error) }; }
+       baseline = { status: 'ok', raw: raw };
+diff --git a/www/core/preferences.js b/www/core/preferences.js
+index 394d50e..1d06604 100644
+--- a/www/core/preferences.js
++++ b/www/core/preferences.js
+@@ -30,10 +30,10 @@
+   }
+   function own(value, key) { return value && Object.prototype.hasOwnProperty.call(value, key); }
+   function field(value, key) { return own(value, key) ? value[key] : undefined; }
++  function record(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
+ 
+   function decode(input, previous) {
+-    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+-        (own(input, 'version') && input.version !== 1)) return null;
++    if (!record(input) || (own(input, 'version') && input.version !== 1)) return null;
+     var value = previous ? data.copy(previous) : defaults();
+     Object.keys(choices).forEach(function (key) {
+       var choice = field(input, key);
+@@ -48,6 +48,7 @@
+       value.volume = volume;
+     }
+     var accents = field(input, 'accents');
++    if (!record(accents)) accents = null;
+     for (var beat = 1; beat <= 12; beat++) {
+       if (!own(accents, String(beat))) continue;
+       var pattern = accents[beat];
+@@ -57,9 +58,12 @@
+         delete value.accents[beat];
+       }
+     }
+-    var motion = field(input, 'motion'), profile = field(motion, 'profile');
++    var motion = field(input, 'motion');
++    if (!record(motion)) motion = null;
++    var profile = field(motion, 'profile');
+     if (['light', 'full', 'reduced', 'custom'].indexOf(profile) >= 0) value.motion.profile = profile;
+     var custom = field(motion, 'custom');
++    if (!record(custom)) custom = null;
+     Object.keys(value.motion.custom).forEach(function (key) {
+       var flag = field(custom, key);
+       if (typeof flag === 'boolean') value.motion.custom[key] = flag;
+@@ -69,7 +73,7 @@
+ 
+   function create(getStorage) {
+     var slot = data.createSlot(KEY, defaults, decode, getStorage);
+-    var initial = slot.read(), value = initial.value;
++    var value = slot.read().value;
+     var revision = 0, listeners = [], pending = false;
+     function publish(next) {
+       if (JSON.stringify(next) === JSON.stringify(value)) return;
+@@ -77,18 +81,37 @@
+       var currentRevision = ++revision;
+       listeners.slice().forEach(function (entry) { entry.notify(data.copy(next), currentRevision); });
+     }
++    function readable(snapshot) { return snapshot.status === 'ok' || snapshot.status === 'empty'; }
++    function reconcile(snapshot) {
++      if (readable(snapshot)) {
++        if (pending) snapshot.value.background = false;
++        publish(snapshot.value);
++      }
++    }
++    function onStorage(event) {
++      if (event.key !== KEY && event.key !== null) return;
++      reconcile(slot.read());
++    }
+     function patch(delta) {
+-      var proposed = decode(delta, value);
+-      if (!proposed) return { ok: false, reason: 'invalid' };
+-      if (!pending && initial.status !== 'invalid' && initial.status !== 'unavailable' &&
+-          JSON.stringify(proposed.value) === JSON.stringify(value)) return { ok: true };
+-      var result = slot.commit(proposed.value);
++      if (!record(delta) || (own(delta, 'version') && delta.version !== 1)) {
++        return { ok: false, reason: 'invalid' };
++      }
++      var snapshot = slot.read();
++      var result = { ok: false, reason: snapshot.status };
++      if (readable(snapshot)) {
++        var proposed = decode(delta, snapshot.value).value;
++        if (pending && field(delta, 'background') !== true) proposed.background = false;
++        result = JSON.stringify(proposed) === JSON.stringify(snapshot.value) ?
++          { ok: true, value: proposed } : slot.commit(proposed);
++      }
+       if (result.ok) {
+         pending = false;
+         publish(result.value);
+-      } else if (value.background && field(delta, 'background') === false) {
+-        pending = true;
+-        publish(Object.assign({}, value, { background: false }));
++      } else {
++        if (field(delta, 'background') === false) pending = true;
++        if (result.reason === 'conflict') snapshot = slot.read();
++        reconcile(snapshot);
++        if (pending && value.background) publish(Object.assign({}, value, { background: false }));
+       }
+       return { ok: result.ok, reason: result.reason };
+     }
+@@ -101,10 +124,12 @@
+       patch: patch,
+       subscribe: function (notify) {
+         var entry = { notify: notify };
++        if (!listeners.length && root.addEventListener) root.addEventListener('storage', onStorage);
+         listeners.push(entry);
+         return function () {
+           var index = listeners.indexOf(entry);
+           if (index >= 0) listeners.splice(index, 1);
++          if (!listeners.length && root.removeEventListener) root.removeEventListener('storage', onStorage);
+         };
+       },
+       restoreMotion: function () { return patch({ motion: motionDefaults() }); }
+diff --git a/www/app.js b/www/app.js
+index 3bd3123..0429291 100644
+--- a/www/app.js
++++ b/www/app.js
+@@ -577,7 +577,11 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
+     if (from === to || !ids[from] || to < 0 || to >= ids.length) return;
+     if (!editPlaylist(pl.id, function (draft) {
+       draft.songIds.splice(to, 0, draft.songIds.splice(from, 1)[0]);
+-    })) return;
++    })) {
++      // Drag already moved the row for its preview. Restore the durable order.
++      if (!action) refreshPlaylist();
++      return;
++    }
+     if (run.list && run.list.id === pl.id) {
+       var active = run.list.index;
+       if (active === from) run.list.index = to;
+diff --git a/tests/1-3.test.js b/tests/1-3.test.js
+index 289befd..d16002c 100644
+--- a/tests/1-3.test.js
++++ b/tests/1-3.test.js
+@@ -211,3 +211,69 @@ test('el patrón de acentos por omisión conserva el primer pulso y no borra otr
+   assert.equal(prefs.getAccentPattern(3), '100');
+   assert.equal(prefs.getAccentPattern(4), '0000');
+ });
++
++test('una solicitud igual al caché restaura el volumen real y conserva el resto de la edición externa', () => {
++  const env = loadCore();
++  const a = env.window.SetlistPreferences.create();
++  const b = env.window.SetlistPreferences.create();
++  assert.equal(b.patch({ volume: 55, glass: true }).ok, true);
++  assert.equal(a.patch({ volume: 100 }).ok, true);
++  assert.equal(JSON.parse(env.values.get(prefKey)).volume, 100);
++  assert.equal(a.get().glass, true);
++});
++
++test('el repositorio reintenta con una base conocida y no sobrescribe datos que nunca leyó', () => {
++  const raw = JSON.stringify(fixture);
++  const env = loadCore({ [key]: raw });
++  const repo = env.window.SetlistData.createRepository();
++  const next = { ...repo.read().value, bpm: 123 };
++  env.failures.read = true;
++  assert.equal(repo.read().status, 'unavailable');
++  const unopened = env.window.SetlistData.createRepository();
++  assert.equal(unopened.read().status, 'unavailable');
++  delete env.failures.read;
++  assert.equal(unopened.commit(next).reason, 'conflict');
++  assert.equal(env.values.get(key), raw);
++  assert.equal(repo.commit(next).ok, true);
++  assert.equal(unopened.read().value.bpm, 123);
++  assert.equal(unopened.commit({ ...next, bpm: 124 }).ok, true);
++});
++
++test('una primera lectura fallida permite escribir al confirmar que la clave está vacía', () => {
++  const env = loadCore();
++  const repo = env.window.SetlistData.createRepository();
++  env.failures.read = true;
++  const { status, value } = repo.read();
++  assert.equal(status, 'unavailable');
++  delete env.failures.read;
++  assert.equal(repo.commit({ ...value, bpm: 130 }).ok, true);
++  assert.equal(JSON.parse(env.values.get(key)).bpm, 130);
++});
++
++test('los campos anidados de preferencias requieren objetos y las entradas inválidas quedan aisladas', () => {
++  const env = loadCore({ [prefKey]: '{"version":1,"accents":"010","motion":{"custom":[]}}' });
++  const prefs = env.window.SetlistPreferences.create();
++  assert.deepEqual(plain(prefs.get().accents), {});
++  assert.equal(prefs.patch({ accents: { 3: '101' }, motion: { custom: { logo: true } } }).ok, true);
++  const saved = env.values.get(prefKey);
++  assert.equal(prefs.patch({ accents: ['0', '1', '0'], motion: [{ custom: false }] }).ok, true);
++  assert.equal(prefs.getAccentPattern(3), '101');
++  assert.equal(prefs.get().motion.custom.logo, true);
++  assert.equal(env.values.get(prefKey), saved);
++});
++
++test('una desactivación pendiente de segundo plano se conserva al combinar preferencias externas', () => {
++  const env = loadCore({ [prefKey]: '{"version":1,"background":true}' });
++  const a = env.window.SetlistPreferences.create();
++  const b = env.window.SetlistPreferences.create();
++  env.failures.write = 'QuotaExceededError';
++  assert.equal(a.patch({ background: false }).ok, false);
++  assert.equal(a.get().background, false);
++  delete env.failures.write;
++  assert.equal(b.patch({ volume: 55 }).ok, true);
++  assert.equal(a.patch({ glass: true }).ok, true);
++  const saved = JSON.parse(env.values.get(prefKey));
++  assert.equal(saved.volume, 55);
++  assert.equal(saved.background, false);
++  assert.equal(saved.glass, true);
++});
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+index 6577be4..5d15cf3 100644
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -505,6 +505,118 @@ const openBackup = async page => {
+ };
+ const readRaw = (page, key = storageKey) => page.evaluate(name => localStorage.getItem(name), key);
+ 
++async function injectCatalogQuota(page) {
++  await page.evaluate(key => {
++    const save = Storage.prototype.setItem;
++    Storage.prototype.setItem = function (name, value) {
++      if (window.catalogQuota && name === key) throw new DOMException('Prueba', 'QuotaExceededError');
++      return save.call(this, name, value);
++    };
++    window.catalogQuota = true;
++  }, storageKey);
++}
++
++test('un arrastre rechazado restaura el DOM y permite reordenar después', async t => {
++  const { page } = await openApp(t, { width: 390, height: 1000 });
++  await page.locator('[data-tab=playlists]').click();
++  await page.locator('.pl-card').first().click();
++  await page.locator('#pl-edit').click();
++  const titles = () => page.locator('#pl-songs .row-title').allTextContents();
++  const original = await titles();
++  const raw = await readRaw(page);
++  await injectCatalogQuota(page);
++  async function drag() {
++    const start = await page.locator('.pl-drag-handle').first().boundingBox();
++    const first = await page.locator('#pl-songs > li').first().boundingBox();
++    const last = await page.locator('#pl-songs > li').last().boundingBox();
++    const distance = last.y + last.height / 2 - first.y - first.height / 2;
++    await page.mouse.move(start.x + 14, start.y + 20);
++    await page.mouse.down();
++    await page.mouse.move(start.x + 14, start.y + 20 + distance + 8, { steps: 12 });
++    await page.locator('#pl-songs > li:last-child.pl-drag-source').waitFor();
++    await page.mouse.up();
++  }
++  await drag();
++  assert.equal(await readRaw(page), raw);
++  assert.deepEqual(await titles(), original);
++  assert.match(await page.locator('#toast').textContent(), /espacio/);
++  await page.evaluate(() => { window.catalogQuota = false; });
++  await drag();
++  assert.deepEqual(await titles(), [original[1], original[2], original[0]]);
++  assert.deepEqual(JSON.parse(await readRaw(page)).playlists[0].songIds, ['ruta', 'sombra', 'luz']);
++});
++
++test('retirar, Deshacer, duplicar y eliminar conservan su estado y permiten reintentar tras cuota', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  const quota = value => page.evaluate(value => { window.catalogQuota = value; }, value);
++  const rows = page.locator('#pl-songs > li');
++  const undo = page.locator('[data-action=pl-undo]');
++  const remove = page.locator('[data-action=pl-remove]').first();
++  await page.locator('[data-tab=playlists]').click();
++  await page.locator('.pl-card').first().click();
++  await page.locator('#pl-edit').click();
++  const raw = await readRaw(page);
++  await injectCatalogQuota(page);
++  await remove.click();
++  assert.equal(await rows.count(), 3);
++  assert.equal(await undo.isVisible(), false);
++  assert.equal(await readRaw(page), raw);
++  await quota(false);
++  await remove.click();
++  assert.equal(await rows.count(), 2);
++  const removed = await readRaw(page);
++  await quota(true);
++  await undo.click();
++  assert.equal(await rows.count(), 2);
++  assert.equal(await undo.isVisible(), true);
++  assert.equal(await readRaw(page), removed);
++  await quota(false);
++  await undo.click();
++  assert.equal(await rows.count(), 3);
++  assert.equal(await undo.isVisible(), false);
++  assert.equal(await readRaw(page), raw);
++
++  await page.locator('[data-action=pl-menu]').click();
++  await page.getByRole('button', { name: 'Duplicar playlist' }).click();
++  const draft = page.locator('#f-text');
++  await draft.fill('Copia sintética');
++  await quota(true);
++  await page.getByRole('button', { name: 'Duplicar', exact: true }).click();
++  assert.equal(await draft.inputValue(), 'Copia sintética');
++  assert.equal(await readRaw(page), raw);
++  await quota(false);
++  await page.getByRole('button', { name: 'Duplicar', exact: true }).click();
++  assert.equal(await page.locator('#pl-title').textContent(), 'Copia sintética');
++  const duplicated = await readRaw(page);
++  assert.deepEqual(JSON.parse(duplicated).playlists.map(list => list.songIds), [fixedList.songIds, fixedList.songIds]);
++  await page.locator('[data-action=pl-menu]').click();
++  await page.getByRole('button', { name: 'Eliminar playlist' }).click();
++  await quota(true);
++  const removePlaylist = page.getByRole('button', { name: 'Eliminar', exact: true });
++  await removePlaylist.click();
++  assert.equal(await removePlaylist.isVisible(), true);
++  assert.equal(await page.locator('#pl-title').textContent(), 'Copia sintética');
++  assert.equal(await readRaw(page), duplicated);
++  await quota(false);
++  await removePlaylist.click();
++  assert.equal(await page.locator('.pl-card').count(), 1);
++  assert.equal(await readRaw(page), raw);
++});
++
++test('otra pestaña reconcilia preferencias y notifica una revisión sin reescribir', async t => {
++  const { page } = await openApp(t);
++  await page.evaluate(() => {
++    window.preferenceChanges = [];
++    SetlistTempo.preferences.subscribe((value, revision) => preferenceChanges.push([value.volume, revision]));
++  });
++  const other = await page.context().newPage();
++  await other.goto(origin);
++  await other.evaluate(() => SetlistTempo.preferences.patch({ volume: 55 }));
++  await page.waitForFunction(() => SetlistTempo.preferences.get().volume === 55);
++  assert.deepEqual(await page.evaluate(() => preferenceChanges), [[55, 1]]);
++  assert.equal(JSON.parse(await readRaw(page, prefKey)).volume, 55);
++});
++
+ test('guardar inmediatamente combina el tempo pendiente con el respaldo y excluye BPM temporal', async t => {
+   const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
+   const importedSong = { id: 'constructor', title: '<a>Literal</a>', artist: '', bpm: 145, beats: 7, notes: '', created: 0 };
+@@ -532,6 +644,31 @@ test('guardar inmediatamente combina el tempo pendiente con el respaldo y excluy
+   assert.deepEqual(JSON.parse(await readRaw(page)), { ...expected, bpm: 119 });
+ });
+ 
++test('cuota durante importación y flush conserva el borrador y reintenta sobre el último catálogo', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  const raw = await readRaw(page);
++  await openBackup(page);
++  const draft = '{"playlists":[{"id":"nueva","name":"Nueva lista","songIds":["ruta"]}]}';
++  await page.locator('#f-backup').fill(draft);
++  await injectCatalogQuota(page);
++  await page.evaluate(() => {
++    SetlistTempo.setBpm(117);
++    window.dispatchEvent(new Event('pagehide'));
++    document.querySelector('[data-m=import]').click();
++  });
++  assert.equal(await readRaw(page), raw);
++  assert.equal(await page.locator('#f-backup').inputValue(), draft);
++  await page.evaluate(() => { window.catalogQuota = false; });
++  await page.getByRole('button', { name: 'Importar', exact: true }).click();
++  const expected = { ...fixedCatalog, bpm: 117, playlists: [...fixedCatalog.playlists, JSON.parse(draft).playlists[0]] };
++  assert.deepEqual(JSON.parse(await readRaw(page)), expected);
++  await page.evaluate(() => {
++    SetlistTempo.setBpm(118);
++    window.dispatchEvent(new Event('pagehide'));
++  });
++  assert.deepEqual(JSON.parse(await readRaw(page)), { ...expected, bpm: 118 });
++});
++
+ test('una edición externa se lee si está limpio y bloquea mezcla con un borrador abierto', async t => {
+   const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
+   const other = await page.context().newPage();
