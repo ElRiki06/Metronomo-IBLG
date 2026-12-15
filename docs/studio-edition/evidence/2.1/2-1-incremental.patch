@@ -1,0 +1,1272 @@
+diff --git a/www/core/music.js b/www/core/music.js
+new file mode 100644
+--- /dev/null
++++ b/www/core/music.js
+@@ -0,0 +1,68 @@
++(function (root) {
++  'use strict';
++
++  (root.ST || (root.ST = {})).createMusic = function (initial) {
++    var music = { bpm: initial.bpm, beats: initial.beats, sound: initial.sound,
++      persistedBpm: initial.bpm, catalogBpm: false, currentId: null, list: null, taps: [], revision: 0 };
++
++    music.setTempo = function (value, options) {
++      if (typeof value !== 'number' || !isFinite(value)) return false;
++      var transient = music.catalogBpm;
++      if (options && options.persist === true) transient = false;
++      else if (options && options.transient === true) transient = true;
++      music.bpm = Math.max(30, Math.min(300, Math.round(value)));
++      if (!transient) {
++        music.catalogBpm = false;
++        music.persistedBpm = music.bpm;
++      }
++      music.revision++;
++      return !transient;
++    };
++    music.setBeats = function (value) {
++      if (typeof value !== 'number' || !isFinite(value)) return;
++      music.beats = Math.max(1, Math.min(12, Math.round(value)));
++      music.revision++;
++    };
++    music.applyCatalogBpm = function (value) {
++      var tempo = Math.round(value);
++      if (!isFinite(tempo) || tempo < 30 || tempo > 300) return false;
++      music.currentId = null;
++      music.list = null;
++      music.catalogBpm = true;
++      music.bpm = tempo;
++      music.taps.length = 0;
++      music.revision++;
++      return true;
++    };
++    music.tap = function (now) {
++      var taps = music.taps;
++      if (taps.length && now - taps[taps.length - 1] > 2000) taps.length = 0;
++      taps.push(now);
++      if (taps.length > 8) taps.shift();
++      var duration = now - taps[0];
++      return duration > 0 && music.setTempo(60000 * (taps.length - 1) / duration, { persist: true });
++    };
++    music.load = function (song, list) {
++      if (!song) return false;
++      music.currentId = song.id;
++      music.list = list || null;
++      music.beats = song.beats || 4;
++      music.setTempo(song.bpm, { persist: true });
++      return true;
++    };
++    music.step = function (delta, playlist, lookup) {
++      if (!playlist || !music.list || (delta !== -1 && delta !== 1)) return false;
++      var index = music.list.index + delta;
++      return index >= 0 && index < playlist.songIds.length &&
++        music.load(lookup(playlist.songIds[index]), { id: playlist.id, index: index });
++    };
++    music.restore = function (snapshot) {
++      music.persistedBpm = snapshot.bpm;
++      if (!music.catalogBpm) music.bpm = snapshot.bpm;
++      music.beats = snapshot.beats;
++      music.sound = snapshot.sound;
++      music.revision++;
++    };
++    return music;
++  };
++})(window);
+diff --git a/www/audio/playback.js b/www/audio/playback.js
+new file mode 100644
+--- /dev/null
++++ b/www/audio/playback.js
+@@ -0,0 +1,126 @@
++(function (root) {
++  'use strict';
++
++  var serial = 0;
++  function integer(value, minimum, maximum) {
++    return Number.isSafeInteger(value) && value >= minimum && value <= maximum;
++  }
++  function validConfig(config) {
++    return config && integer(config.bpm, 30, 300) && integer(config.beats, 1, 12) &&
++      typeof config.sound === 'boolean' && integer(config.volume, 0, 100) &&
++      config.click === 'classic' && config.background === false &&
++      typeof config.accentMask === 'string' && config.accentMask.length === config.beats && /^[01]+$/.test(config.accentMask);
++  }
++  function validContext(value) {
++    return value && (value.currentId === null || typeof value.currentId === 'string') &&
++      typeof value.catalogBpm === 'boolean' &&
++      (value.playlistId === null ? value.index === null :
++        typeof value.playlistId === 'string' && integer(value.index, 0, Number.MAX_SAFE_INTEGER));
++  }
++
++  (root.ST || (root.ST = {})).createPlayback = function (web, initial) {
++    var engineId = 'web-' + Date.now().toString(36) + '-' + (++serial);
++    var state = { v: 1, engineId: engineId, session: 0, revision: 0, status: 'idle',
++      config: initial && initial.config, context: initial && initial.context, beatIndex: 0,
++      resumePending: false };
++    var clients = Object.create(null), subscribers = [], pending = null;
++
++    function snapshot() {
++      return Object.assign({}, state, { config: state.config && Object.assign({}, state.config),
++        context: state.context && Object.assign({}, state.context), nextBeatInMs: web.nextBeatInMs() });
++    }
++    function publish(fields) {
++      Object.assign(state, fields);
++      state.revision++;
++      subscribers.slice().forEach(function (entry) { if (entry.state) entry.state(snapshot()); });
++    }
++    function application(request) {
++      return { config: request.config, context: request.context, appliedSeq: request.seq, clientId: request.clientId };
++    }
++    function boundary(apply) {
++      var request = apply ? pending : null;
++      if (apply) pending = null;
++      if (request) publish(application(request));
++      return Object.assign({}, state.config, { revision: state.revision, resetBeat: !!(request && request.resetBeat) });
++    }
++    function reply(accepted, code) {
++      return Promise.resolve({ accepted: accepted, code: code, snapshot: snapshot() });
++    }
++    function stop(request) {
++      pending = null;
++      web.stop();
++      publish({ status: 'idle', reason: undefined, resumePending: false, beatIndex: 0,
++        appliedSeq: request.seq, clientId: request.clientId });
++    }
++    function start(request) {
++      var session = state.session + 1;
++      publish({ status: 'starting', session: session, resumePending: true, reason: undefined,
++        beatIndex: 0, appliedSeq: undefined, clientId: undefined });
++      if (state.status !== 'starting' || state.session !== session) return;
++      web.start(boundary, {
++        ready: function () {
++          publish(Object.assign(application(request), { status: 'playing', resumePending: false }));
++        },
++        error: function () {
++          pending = null;
++          publish({ status: 'error', reason: 'DEVICE', resumePending: false });
++        },
++        interrupted: function () {
++          pending = null;
++          publish({ status: 'interrupted', reason: 'DEVICE', resumePending: false });
++        },
++        beat: function (beat) {
++          if (state.status !== 'playing' || state.session !== session || beat.revision !== state.revision) return;
++          state.beatIndex = beat.index;
++          var event = { engineId: engineId, session: session, revision: beat.revision,
++            index: beat.index, ordinal: beat.ordinal, beats: beat.beats, untilPresentationMs: 0 };
++          subscribers.slice().forEach(function (entry) {
++            if (state.status === 'playing' && state.session === session && entry.beat) entry.beat(event);
++          });
++        }
++      });
++    }
++    function send(command) {
++      if (!command || command.v !== 1 || typeof command.clientId !== 'string' || !command.clientId ||
++          !integer(command.seq, 1, Number.MAX_SAFE_INTEGER) || typeof command.expectedEngineId !== 'string' ||
++          !integer(command.expectedSession, 0, Number.MAX_SAFE_INTEGER) ||
++          (command.resetBeat !== undefined && typeof command.resetBeat !== 'boolean') ||
++          ['start', 'configure', 'stop'].indexOf(command.kind) < 0 ||
++          (command.kind !== 'stop' && (!validConfig(command.config) || !validContext(command.context)))) return reply(false, 'INVALID');
++      if (command.seq <= (clients[command.clientId] || 0)) return reply(false, 'STALE');
++      if (command.kind !== 'stop' && (command.expectedEngineId !== engineId || command.expectedSession !== state.session)) {
++        return reply(false, 'STALE');
++      }
++      clients[command.clientId] = command.seq;
++      var request = Object.assign({}, command, {
++        config: command.config && Object.assign({}, command.config), context: command.context && Object.assign({}, command.context)
++      });
++      if (request.kind === 'stop') stop(request);
++      else if (request.kind === 'start') {
++        if (state.status === 'starting') return reply(true);
++        if (state.status === 'playing') {
++          publish({ appliedSeq: request.seq, clientId: request.clientId });
++        } else start(request);
++      } else if (state.status === 'starting' || state.status === 'playing') {
++        if (pending && pending.resetBeat && request.context.catalogBpm) request.resetBeat = true;
++        pending = request;
++      } else publish(application(request));
++      return reply(true);
++    }
++
++    return {
++      snapshot: function () { return Promise.resolve(snapshot()); },
++      send: send,
++      subscribe: function (onState, onBeat) {
++        var entry = { state: onState, beat: onBeat };
++        subscribers.push(entry);
++        return function () { var i = subscribers.indexOf(entry); if (i >= 0) subscribers.splice(i, 1); };
++      },
++      dispose: function () {
++        pending = null;
++        web.dispose();
++        if (state.status !== 'idle') publish({ status: 'idle', resumePending: false, reason: undefined, beatIndex: 0 });
++      }
++    };
++  };
++})(window);
+diff --git a/www/audio/web.js b/www/audio/web.js
+new file mode 100644
+--- /dev/null
++++ b/www/audio/web.js
+@@ -0,0 +1,139 @@
++(function (root) {
++  'use strict';
++
++  (root.ST || (root.ST = {})).createWebAudio = function () {
++    var context = null, active = null;
++
++    function disconnect(source) {
++      source.osc.onended = null;
++      source.osc.disconnect();
++      source.gain.disconnect();
++    }
++
++    function stop() {
++      var run = active;
++      active = null;
++      if (!run) return;
++      if (run.timer !== null) root.clearInterval(run.timer);
++      if (run.frame !== null) root.cancelAnimationFrame(run.frame);
++      if (run.output) {
++        run.output.gain.value = 0;
++        run.output.disconnect();
++      }
++      run.sources.forEach(function (source) {
++        try { source.osc.stop(context.currentTime); } catch (error) {}
++        disconnect(source);
++      });
++      run.sources.clear();
++      run.beats.length = 0;
++    }
++
++    function dispose() {
++      stop();
++      var old = context;
++      context = null;
++      if (old && old.close && old.state !== 'closed') old.close().catch(function () {});
++    }
++
++    function click(run, time, accent, volume) {
++      var source = { osc: context.createOscillator(), gain: context.createGain() };
++      var osc = source.osc, gain = source.gain;
++      osc.type = 'triangle';
++      osc.frequency.value = accent ? 1500 : 1000;
++      gain.gain.setValueAtTime(0.0001, time);
++      gain.gain.exponentialRampToValueAtTime((accent ? 1 : 0.65) * volume / 100, time + 0.003);
++      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
++      osc.connect(gain);
++      gain.connect(run.output);
++      run.sources.add(source);
++      osc.onended = function () {
++        if (run.sources.delete(source)) disconnect(source);
++      };
++      osc.start(time);
++      osc.stop(time + 0.07);
++    }
++
++    function start(read, events) {
++      var run = { timer: null, frame: null, output: null, sources: new Set(),
++        beats: [], next: 0, index: 0, ordinal: 0 };
++      active = run;
++      function fail() {
++        if (active !== run) return;
++        stop();
++        events.error();
++      }
++      function schedule(now) {
++        while (run.beats.length && run.beats[0].time <= now - 0.12) run.beats.shift();
++        if (run.next >= now + 0.12) return;
++        var previous = read(false);
++        if (run.next < now) {
++          var previousInterval = 60 / previous.bpm;
++          var missed = Math.floor((now - run.next) / previousInterval) + 1;
++          run.next += missed * previousInterval;
++          run.index += missed;
++          run.ordinal += missed;
++        }
++        if (run.next >= now + 0.12) return;
++        var config = read(true);
++        if (active !== run) return;
++        var interval = 60 / config.bpm;
++        if (config.resetBeat) run.index = 0;
++        run.index %= config.beats;
++        while (run.next < now + 0.12) {
++          if (config.sound && config.volume) click(run, run.next, config.accentMask[run.index] === '1', config.volume);
++          run.beats.push({ time: run.next, index: run.index, ordinal: run.ordinal++, beats: config.beats, revision: config.revision });
++          run.next += interval;
++          run.index = (run.index + 1) % config.beats;
++        }
++      }
++      function tick() {
++        if (active !== run) return;
++        if (context.state && context.state !== 'running') {
++          stop();
++          events.interrupted();
++          return;
++        }
++        try { schedule(context.currentTime); } catch (error) { fail(); }
++      }
++      function draw() {
++        if (active !== run) return;
++        var beat, now = context.currentTime;
++        while (run.beats.length && run.beats[0].time <= now) beat = run.beats.shift();
++        if (beat && now - beat.time < 0.12) events.beat(beat);
++        if (active === run) run.frame = root.requestAnimationFrame(draw);
++      }
++      function ready() {
++        if (active !== run) return;
++        if (context.state && context.state !== 'running') { fail(); return; }
++        try {
++          run.output = context.createGain();
++          run.output.connect(context.destination);
++          run.next = context.currentTime + 0.08;
++          events.ready();
++          if (active !== run) return;
++          tick();
++          if (active !== run) return;
++          run.timer = root.setInterval(tick, 25);
++          run.frame = root.requestAnimationFrame(draw);
++        } catch (error) { fail(); }
++      }
++      try {
++        var Audio = root.AudioContext || root.webkitAudioContext;
++        if (!context || context.state === 'closed') context = new Audio();
++        if (context.state && context.state !== 'running') Promise.resolve(context.resume()).then(ready, fail);
++        else ready();
++      } catch (error) { fail(); }
++    }
++
++    function nextBeatInMs() {
++      if (!active || !active.output) return null;
++      var now = context.currentTime;
++      for (var i = 0; i < active.beats.length; i++) {
++        if (active.beats[i].time >= now) return (active.beats[i].time - now) * 1000;
++      }
++      return Math.max(0, (active.next - now) * 1000);
++    }
++
++    return { start: start, stop: stop, dispose: dispose, nextBeatInMs: nextBeatInMs };
++  };
++})(window);
+diff --git a/www/app.js b/www/app.js
+--- a/www/app.js
++++ b/www/app.js
+@@ -28,7 +28,8 @@
+   /* ================= estado persistente ================= */
+   var repository = data.createRepository();
+   var opened = repository.read();
+-  var state = opened.value, persistedBpm = state.bpm;
++  var state = { songs: opened.value.songs, playlists: opened.value.playlists };
++  var music = window.ST.createMusic(opened.value);
+   var saveTimer = null, sessionPending = false, storageConflict = false;
+ 
+   function storageMessage(reason) {
+@@ -54,8 +55,8 @@
+     saveTimer = null;
+     draft = draft || state;
+     var result = storageConflict ? { ok: false, reason: 'conflict' } : repository.commit({
+-      songs: draft.songs, playlists: draft.playlists, bpm: persistedBpm,
+-      beats: state.beats, sound: state.sound
++      songs: draft.songs, playlists: draft.playlists, bpm: music.persistedBpm,
++      beats: music.beats, sound: music.sound
+     });
+     if (!result.ok) {
+       if (result.reason === 'conflict') storageConflict = true;
+@@ -88,7 +89,7 @@
+   function plById(id) { for (var i = 0; i < state.playlists.length; i++) if (state.playlists[i].id === id) return state.playlists[i]; return null; }
+ 
+   /* estado de ejecución (no se guarda) */
+-  var run = { tab: 'metro', plOpen: null, current: null, list: null, search: '', sort: 'title', catalogBpm: false };
++  var run = { tab: 'metro', plOpen: null, search: '', sort: 'title' };
+   var playlistView = { editing: false, indexScroll: 0, detailScroll: Object.create(null), undo: Object.create(null), fromLibrary: false };
+ 
+   /* ================= toast ================= */
+@@ -102,40 +103,47 @@
+   }
+ 
+   /* ================= motor del metrónomo ================= */
+-  var audioCtx = null, playing = false, timer = null, nextNoteTime = 0, beatIdx = 0, flashQ = [];
+-  var wake = null;
+-
+-  function ensureAudio() {
+-    if (!audioCtx) {
+-      var AC = window.AudioContext || window.webkitAudioContext;
+-      if (!AC) return false;
+-      audioCtx = new AC();
+-    }
+-    if (audioCtx.state === 'suspended' && audioCtx.resume) audioCtx.resume();
+-    return true;
+-  }
+-  function scheduleClick(time, accent) {
+-    if (!state.sound) return;
+-    var osc = audioCtx.createOscillator();
+-    var g = audioCtx.createGain();
+-    osc.type = 'triangle';
+-    osc.frequency.value = accent ? 1500 : 1000;
+-    g.gain.setValueAtTime(0.0001, time);
+-    g.gain.exponentialRampToValueAtTime(accent ? 1 : 0.65, time + 0.003);
+-    g.gain.exponentialRampToValueAtTime(0.0001, time + 0.055);
+-    osc.connect(g);
+-    g.connect(audioCtx.destination);
+-    osc.start(time);
+-    osc.stop(time + 0.07);
+-  }
+-  function scheduler() {
+-    while (nextNoteTime < audioCtx.currentTime + 0.12) {
+-      scheduleClick(nextNoteTime, beatIdx === 0);
+-      flashQ.push({ t: nextNoteTime, beat: beatIdx });
+-      nextNoteTime += 60 / state.bpm;
+-      beatIdx = (beatIdx + 1) % state.beats;
+-    }
+-  }
++  var transport = window.ST.createPlayback(window.ST.createWebAudio(), transportConfig());
++  var transportView, seq = 0, pendingConfig = 0, wake = null, wakeRequest = 0;
++
++  function transportConfig() {
++    var list = music.list;
++    return {
++      config: { bpm: music.bpm, beats: music.beats, sound: music.sound, volume: 100,
++        click: 'classic', accentMask: '100000000000'.slice(0, music.beats), background: false },
++      context: { currentId: music.currentId, playlistId: list ? list.id : null,
++        index: list ? list.index : null, catalogBpm: music.catalogBpm }
++    };
++  }
++
++  function command(kind, resetBeat) {
++    var view = transportView;
++    if (!view) return;
++    var request = { v: 1, kind: kind, clientId: 'metro', seq: ++seq,
++      expectedEngineId: view.engineId, expectedSession: view.session };
++    if (kind !== 'stop') Object.assign(request, transportConfig());
++    if (resetBeat) request.resetBeat = true;
++    if (kind === 'configure') {
++      pendingConfig = request.seq;
++      $('bpm-val').setAttribute('aria-busy', 'true');
++    }
++    transport.send(request).then(function (ack) {
++      if (!ack.accepted && request.seq === seq) {
++        clearPendingConfig();
++        transport.snapshot().then(projectTransport);
++      }
++    });
++  }
++
++  function clearPendingConfig() {
++    pendingConfig = 0;
++    $('bpm-val').removeAttribute('aria-busy');
++  }
++
++  function transportActive(view) {
++    return view && (view.status === 'starting' || view.status === 'playing');
++  }
++
+   function clearFlash() {
+     var d = $('beats').children;
+     for (var i = 0; i < d.length; i++) d[i].classList.remove('on');
+@@ -145,91 +153,71 @@
+     var d = $('beats').children;
+     if (d[beat]) d[beat].classList.add('on');
+   }
+-  function drawLoop() {
+-    if (!playing) return;
+-    var t = audioCtx.currentTime;
+-    while (flashQ.length && flashQ[0].t <= t) flash(flashQ.shift().beat);
+-    requestAnimationFrame(drawLoop);
+-  }
+   function lockScreen() {
++    var request = ++wakeRequest;
+     try {
+       if (navigator.wakeLock && navigator.wakeLock.request) {
+-        navigator.wakeLock.request('screen').then(function (l) { wake = l; }, function () {});
+-      }
+-    } catch (e) {}
+-  }
+-  function unlockScreen() { try { if (wake) { wake.release(); wake = null; } } catch (e) {} }
+-  function updatePlayBtn() {
+-    var b = $('btn-play');
+-    b.innerHTML = playing ? '&#9632; Parar' : '&#9654; Iniciar';
+-    if (playing) b.classList.add('on'); else b.classList.remove('on');
+-  }
+-  function start() {
+-    if (!ensureAudio()) { toast('Este dispositivo no soporta audio web'); return; }
+-    playing = true;
+-    beatIdx = 0;
+-    flashQ = [];
+-    nextNoteTime = audioCtx.currentTime + 0.08;
+-    timer = setInterval(scheduler, 25);
+-    scheduler();
+-    drawLoop();
+-    lockScreen();
+-    updatePlayBtn();
+-  }
+-  function stop() {
+-    playing = false;
+-    clearInterval(timer);
+-    flashQ = [];
+-    clearFlash();
+-    unlockScreen();
+-    updatePlayBtn();
+-  }
+-  function togglePlay() { if (playing) stop(); else start(); }
++        navigator.wakeLock.request('screen').then(function (lock) {
++          if (request !== wakeRequest) lock.release().catch(function () {});
++          else wake = lock;
++        }, function () {});
++      }
++    } catch (error) {}
++  }
++  function unlockScreen() {
++    wakeRequest++;
++    try { if (wake) { wake.release().catch(function () {}); wake = null; } } catch (error) {}
++  }
++  function projectTransport(snapshot) {
++    var previous = transportView;
++    if (previous && snapshot.engineId === previous.engineId && snapshot.revision <= previous.revision) return;
++    transportView = snapshot;
++    if (pendingConfig && (!transportActive(snapshot) || snapshot.appliedSeq === pendingConfig)) clearPendingConfig();
++    if (snapshot.status === 'playing' && (!previous || previous.status !== 'playing')) lockScreen();
++    if (!transportActive(snapshot)) {
++      clearFlash();
++      unlockScreen();
++    }
++    var button = $('btn-play'), active = !!transportActive(snapshot);
++    button.innerHTML = active ? '&#9632; Parar' : '&#9654; Iniciar';
++    button.classList.toggle('on', active);
++    if (snapshot.status === 'error') toast('No se pudo iniciar o mantener el audio web.');
++    if (snapshot.status === 'interrupted') toast('El dispositivo interrumpió el audio web.');
++  }
++  transport.subscribe(projectTransport, function (pulse) {
++    if (transportView && pulse.session === transportView.session && pulse.revision === transportView.revision) flash(pulse.index);
++  });
++  transport.snapshot().then(projectTransport);
++
++  function togglePlay() { command(transportActive(transportView) ? 'stop' : 'start'); }
+ 
+   /* ================= tempo ================= */
+-  function setBpm(v, opts) {
+-var transient = run.catalogBpm;
+-if (opts && opts.persist === true) transient = false;
+-else if (opts && opts.transient === true) transient = true;
+-    state.bpm = clamp(roundBpm(v), MIN_BPM, MAX_BPM);
+-    if (!transient) {
+-      run.catalogBpm = false;
+-      persistedBpm = state.bpm;
+-      saveSoon();
+-    }
++  function syncTempo() {
++    command('configure');
+     renderMetro();
+   }
+-  function applyCatalogBpm(v) {
+-var bpm = roundBpm(v);
+-if (!isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) return false;
+-run.current = null;
+-run.list = null;
+-run.catalogBpm = true;
+-state.bpm = bpm;
+-beatIdx = 0;
+-taps = [];
+-renderMetro();
+-saveSoon();
+-return true;
+-}
+-
+-function setBeats(n) {
+-    state.beats = clamp(n, 1, 12);
+-    beatIdx = beatIdx % state.beats;
++  function setBpm(value, options) {
++    if (music.setTempo(value, options)) saveSoon();
++    syncTempo();
++  }
++  function applyCatalogBpm(value) {
++    if (!music.applyCatalogBpm(value)) return false;
++    playlistView.detached = null;
++    command('configure', true);
++    renderMetro();
++    saveSoon();
++    return true;
++  }
++  function setBeats(value) {
++    music.setBeats(value);
++    command('configure');
+     renderBeats();
+     saveSoon();
+   }
+-
+-  /* ---- tap tempo ---- */
+-  var taps = [];
+   function tap() {
+-    var now = Date.now();
+-    if (taps.length && now - taps[taps.length - 1] > 2000) taps = [];
+-    taps.push(now);
+-    if (taps.length > 8) taps.shift();
+-    if (taps.length >= 2) {
+-      var total = taps[taps.length - 1] - taps[0];
+-      if (total > 0) setBpm(Math.round(60000 / (total / (taps.length - 1))), { persist: true });
++    if (music.tap(performance.now())) {
++      saveSoon();
++      syncTempo();
+     }
+     var b = $('btn-tap');
+     if (window.SetlistFeedback) window.SetlistFeedback.emit('tap');
+@@ -274,7 +262,7 @@
+     var r = wheel.getBoundingClientRect();
+     return Math.atan2(pt.clientY - (r.top + r.height / 2), pt.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+   }
+-  function dragStart(pt) { drag = { last: angleOf(pt), acc: state.bpm }; }
++  function dragStart(pt) { drag = { last: angleOf(pt), acc: music.bpm }; }
+   function dragMove(pt) {
+     if (!drag) return;
+     var a = angleOf(pt), d = a - drag.last;
+@@ -283,7 +271,7 @@
+     drag.last = a;
+     drag.acc = clamp(drag.acc + d / DEG_PER_BPM, MIN_BPM, MAX_BPM);
+     var v = Math.round(drag.acc);
+-    if (v !== state.bpm) {
++    if (v !== music.bpm) {
+       setBpm(v);
+       feedbackDial(v);
+     }
+@@ -299,9 +287,9 @@
+   document.addEventListener('mouseup', dragEnd);
+   wheel.addEventListener('wheel', function (e) {
+     e.preventDefault();
+-    var before = state.bpm;
++    var before = music.bpm;
+     setBpm(before + (e.deltaY < 0 ? 1 : -1));
+-    if (state.bpm !== before) feedbackDial(state.bpm);
++    if (music.bpm !== before) feedbackDial(music.bpm);
+   }, { passive: false });
+ 
+   var tapBtn = $('btn-tap');
+@@ -310,46 +298,49 @@
+   tapBtn.addEventListener('click', function (e) { if (e.detail === 0) tap(); }); // teclado
+ 
+   /* ================= carga de canciones / playlists ================= */
+-  function loadSong(id) {
+-    var s = songById(id);
+-    if (!s) return;
+-    state.bpm = s.bpm;
+-persistedBpm = state.bpm;
+-run.catalogBpm = false;
+-    state.beats = s.beats || 4;
+-    run.current = id;
++  function finishLoad() {
+     playlistView.detached = null;
+-    beatIdx = beatIdx % state.beats;
++    command('configure');
+     renderBeats();
+     renderMetro();
+     sessionPending = true;
+     save();
+   }
++  function stopForSongChange() {
++    if (transportActive(transportView) && preferences.get().songChange === 'stop') command('stop');
++  }
++  function loadSong(id, list) {
++    var song = songById(id);
++    if (!song) return;
++    stopForSongChange();
++    music.load(song, list);
++    finishLoad();
++  }
+   function syncListIndex() {
+-    if (!run.list) return;
+-    var pl = plById(run.list.id);
+-    if (!pl) { run.list = null; return; }
+-    if (run.current && pl.songIds[run.list.index] === run.current) return;
+-    var i = run.current ? pl.songIds.indexOf(run.current) : -1;
+-    if (i < 0) run.list = null; else run.list.index = i;
++    var ref = music.list;
++    if (ref) {
++      var pl = plById(ref.id);
++      if (!pl || pl.songIds[ref.index] !== music.currentId) {
++        var index = pl ? pl.songIds.indexOf(music.currentId) : -1;
++        music.list = index < 0 ? null : { id: ref.id, index: index };
++      }
++    }
++    command('configure');
+   }
+   function playFromList(plId, index) {
+     var pl = plById(plId);
+     if (!pl || !pl.songIds.length) { toast('La playlist está vacía'); return; }
+     index = clamp(index, 0, pl.songIds.length - 1);
+-    run.list = { id: plId, index: index };
+-    loadSong(pl.songIds[index]);
++    loadSong(pl.songIds[index], { id: plId, index: index });
+     showTab('metro');
+     focusWithoutScroll($('now-title'));
+   }
+   function stepList(delta) {
+-    if (!run.list) return;
+-    var pl = plById(run.list.id);
+-    if (!pl) return;
+-    var i = run.list.index + delta;
+-    if (i < 0 || i >= pl.songIds.length) return;
+-    run.list.index = i;
+-    loadSong(pl.songIds[i]);
++    var ref = music.list, pl = ref && plById(ref.id);
++    var index = ref && ref.index + delta;
++    if (!pl || index < 0 || index >= pl.songIds.length) return;
++    stopForSongChange();
++    if (music.step(delta, pl, songById)) finishLoad();
+   }
+   function deleteSong(id) {
+     if (!commitCatalog(function (draft) {
+@@ -363,7 +354,7 @@
+       if (!history.items.length) discardPlaylistUndo(playlistId);
+     });
+     if (playlistView.detached && playlistView.detached.entry.id === id) playlistView.detached = null;
+-    if (run.current === id) run.current = null;
++    if (music.currentId === id) music.currentId = null;
+     syncListIndex();
+     renderAll();
+     focusLibrarySong();
+@@ -372,39 +363,37 @@
+   /* ================= render ================= */
+   function renderBeats() {
+     var h = '';
+-    for (var i = 0; i < state.beats; i++) h += '<span class="dot' + (i === 0 ? ' first' : '') + '"></span>';
++    for (var i = 0; i < music.beats; i++) h += '<span class="dot' + (i === 0 ? ' first' : '') + '"></span>';
+     $('beats').innerHTML = h;
+   }
+   function renderMetro() {
+-    $('bpm-val').textContent = fmt(state.bpm);
+-    $('tempo-name').textContent = tempoName(state.bpm);
+-    $('wheel-rot').setAttribute('transform', 'rotate(' + ((state.bpm * DEG_PER_BPM) % 360) + ')');
+-    $('sel-beats').value = String(state.beats);
+-    $('chk-sound').checked = !!state.sound;
+-
+-    var s = run.current ? songById(run.current) : null;
+-    if (run.current && !s) run.current = null;
++    $('bpm-val').textContent = fmt(music.bpm);
++    $('tempo-name').textContent = tempoName(music.bpm);
++    $('wheel-rot').setAttribute('transform', 'rotate(' + ((music.bpm * DEG_PER_BPM) % 360) + ')');
++    $('sel-beats').value = String(music.beats);
++    $('chk-sound').checked = !!music.sound;
++
++    var s = music.currentId ? songById(music.currentId) : null;
+     $('now-title').textContent = s ? s.title : 'Tempo libre';
+     var sub = 'Gira la rueda o toca TAP';
+     if (s) {
+       sub = s.artist || '';
+-      if (roundBpm(s.bpm) !== roundBpm(state.bpm)) sub = (sub ? sub + ' · ' : '') + 'original: ' + fmt(s.bpm) + ' BPM';
++      if (roundBpm(s.bpm) !== roundBpm(music.bpm)) sub = (sub ? sub + ' · ' : '') + 'original: ' + fmt(s.bpm) + ' BPM';
+     }
+     $('now-sub').textContent = sub;
+-if (run.catalogBpm) {
++if (music.catalogBpm) {
+ $('now-title').textContent = 'Tempo de catálogo';
+ $('now-sub').textContent = 'Sonovault · solo esta sesión';
+ }
+ 
+     var lb = $('listbar');
+-    var pl = run.list ? plById(run.list.id) : null;
+-    if (run.list && !pl) run.list = null;
++    var pl = music.list ? plById(music.list.id) : null;
+     if (pl) {
+       lb.classList.remove('hidden');
+       $('listbar-name').textContent = pl.name;
+-      $('listbar-pos').textContent = (run.list.index + 1) + ' de ' + pl.songIds.length;
+-      $('btn-prev').disabled = run.list.index <= 0;
+-      $('btn-next').disabled = run.list.index >= pl.songIds.length - 1;
++      $('listbar-pos').textContent = (music.list.index + 1) + ' de ' + pl.songIds.length;
++      $('btn-prev').disabled = music.list.index <= 0;
++      $('btn-next').disabled = music.list.index >= pl.songIds.length - 1;
+     } else {
+       lb.classList.add('hidden');
+     }
+@@ -532,7 +521,7 @@
+     $('pl-empty').innerHTML = empty ? playlistEmpty('Agrega tu primera canción',
+       hasLibrary ? 'Elige canciones de tu biblioteca para armar el repertorio.' : 'Guarda una canción en Biblioteca y vuelve aquí para agregarla.',
+       hasLibrary ? 'pl-add-songs' : 'pl-library', hasLibrary ? 'Agregar canciones' : 'Ir a Biblioteca') : '';
+-    var loadedIndex = run.list && run.list.id === open.id ? run.list.index : open.songIds.indexOf(run.current);
++    var loadedIndex = music.list && music.list.id === open.id ? music.list.index : open.songIds.indexOf(music.currentId);
+     $('pl-songs').innerHTML = ordered.map(function (song, index) {
+       return playlistSong(song, index, ordered.length, index === loadedIndex);
+     }).join('');
+@@ -609,11 +598,11 @@
+       if (!action) refreshPlaylist();
+       return;
+     }
+-    if (run.list && run.list.id === pl.id) {
+-      var active = run.list.index;
+-      if (active === from) run.list.index = to;
+-      else if (from < active && active <= to) run.list.index--;
+-      else if (to <= active && active < from) run.list.index++;
++    if (music.list && music.list.id === pl.id) {
++      var active = music.list.index;
++      if (active === from) music.list.index = to;
++      else if (from < active && active <= to) music.list.index--;
++      else if (to <= active && active < from) music.list.index++;
+     }
+     refreshPlaylist(to, action);
+     announcePlaylist(songById(ids[from]).title + ', posición ' + (to + 1) + ' de ' + ids.length);
+@@ -651,9 +640,9 @@
+       discardPlaylistUndo(pl.id);
+       renderPlaylistUndo();
+     }, 15000);
+-    if (run.list && run.list.id === pl.id) {
+-      if (run.list.index > index) run.list.index--;
+-      if (run.current === id && entry.remaining === 0) playlistView.detached = { playlist: pl.id, entry: entry };
++    if (music.list && music.list.id === pl.id) {
++      if (music.list.index > index) music.list.index--;
++      if (music.currentId === id && entry.remaining === 0) playlistView.detached = { playlist: pl.id, entry: entry };
+     }
+     refreshPlaylist(Math.min(index, ids.length - 2), 'pl-remove');
+     announcePlaylist('Canción retirada: ' + songById(id).title + '. Deshacer disponible.');
+@@ -664,7 +653,7 @@
+     if (!history) return;
+     var entry = history.items[history.items.length - 1], song = songById(entry.id), ids = pl.songIds;
+     var detached = playlistView.detached;
+-    var canRestore = detached && detached.entry === entry && run.current === entry.id && !run.list;
++    var canRestore = detached && detached.entry === entry && music.currentId === entry.id && !music.list;
+     function consumeUndo() {
+       history.items.pop();
+       if (detached && detached.entry === entry) playlistView.detached = null;
+@@ -684,8 +673,8 @@
+     }
+     if (!editPlaylist(pl.id, function (draft) { draft.songIds.splice(index, 0, entry.id); })) return;
+     consumeUndo();
+-    if (canRestore) run.list = { id: pl.id, index: index };
+-    else if (run.list && run.list.id === pl.id && run.list.index >= index) run.list.index++;
++    if (canRestore) music.list = { id: pl.id, index: index };
++    else if (music.list && music.list.id === pl.id && music.list.index >= index) music.list.index++;
+     refreshPlaylist(index, history.items.length ? null : (playlistView.editing ? 'pl-remove' : 'pl-play-from'));
+     announcePlaylist(song.title + ' restaurada en la posición ' + (index + 1));
+   }
+@@ -835,7 +824,7 @@
+   }
+   function bpmModal(trigger) {
+     openModal('<h3>Escribir tempo</h3><label>BPM (' + MIN_BPM + '–' + MAX_BPM + ')' +
+-      '<input id="f-bpm" type="number" inputmode="numeric" step="1" value="' + esc(fmt(state.bpm)) + '"></label>' +
++      '<input id="f-bpm" type="number" inputmode="numeric" step="1" value="' + esc(fmt(music.bpm)) + '"></label>' +
+       '<div id="f-err" class="err"></div><div class="modal-actions">' +
+       '<button class="btn" data-m="cancel">Cancelar</button>' +
+       '<button class="btn primary" data-m="ok">Aplicar</button></div>', { trigger: trigger });
+@@ -852,7 +841,7 @@
+ 
+   function songForm(song, defaults, fromMetro, trigger) {
+     var s = song || {}, d = defaults || {};
+-    var bpm = d.bpm !== undefined ? d.bpm : (s.bpm !== undefined ? s.bpm : state.bpm);
++    var bpm = d.bpm !== undefined ? d.bpm : (s.bpm !== undefined ? s.bpm : music.bpm);
+     var beats = d.beats !== undefined ? d.beats : (s.beats || 4);
+     var opts = '';
+     for (var i = 1; i <= 12; i++) opts += '<option value="' + i + '"' + (i === beats ? ' selected' : '') + '>' + i + '</option>';
+@@ -888,7 +877,7 @@
+             draft.songs.push(Object.assign({ id: id, created: Date.now() }, fields));
+           }
+         })) return;
+-        if (!song && fromMetro) run.current = id;
++        if (!song && fromMetro) { music.currentId = id; command('configure'); }
+         closeModal();
+         renderAll();
+         if (song && !fromMetro) focusLibrarySong(song.id);
+@@ -1172,7 +1161,7 @@
+     if (tab) { showTab(tab); return; }
+ 
+     var step = el.getAttribute('data-step');
+-    if (step) { setBpm(state.bpm + parseFloat(step)); return; }
++    if (step) { setBpm(music.bpm + parseFloat(step)); return; }
+ 
+     var act = el.getAttribute('data-action');
+     var id = el.getAttribute('data-id');
+@@ -1185,15 +1174,15 @@
+       case 'detect-close': if (window.BpmDetector) window.BpmDetector.close(); break;
+       case 'edit-bpm': bpmModal(el); break;
+       case 'save-tempo':
+-if (run.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en la biblioteca.'); break; }
+-        var cur = run.current ? songById(run.current) : null;
+-        songForm(cur, { bpm: state.bpm, beats: state.beats }, true, el);
++if (music.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en la biblioteca.'); break; }
++        var cur = music.currentId ? songById(music.currentId) : null;
++        songForm(cur, { bpm: music.bpm, beats: music.beats }, true, el);
+         break;
+       case 'prev-song': stepList(-1); break;
+       case 'next-song': stepList(1); break;
+       case 'add-song': songForm(null, { bpm: 100, beats: 4 }, false, el); break;
+       case 'backup': backupModal(el); break;
+-      case 'load-song': run.list = null; loadSong(id); showTab('metro'); break;
++      case 'load-song': loadSong(id); showTab('metro'); break;
+       case 'song-menu': songMenu(id, el); break;
+       case 'new-playlist': newPlaylist(function (p) { openPlaylist(p.id); }, el); break;
+       case 'open-playlist': if (plById(id)) openPlaylist(id); break;
+@@ -1228,7 +1217,7 @@
+   });
+ 
+   $('sel-beats').addEventListener('change', function (e) { setBeats(parseInt(e.target.value, 10) || 4); });
+-  $('chk-sound').addEventListener('change', function (e) { state.sound = !!e.target.checked; saveSoon(); });
++  $('chk-sound').addEventListener('change', function (e) { music.sound = !!e.target.checked; command('configure'); saveSoon(); });
+   $('search').addEventListener('input', function (e) { run.search = e.target.value; renderLibrary(); });
+   $('sort').addEventListener('change', function (e) { run.sort = e.target.value; renderLibrary(); });
+ 
+@@ -1258,13 +1247,21 @@
+   };
+ 
+   /* ================= arranque ================= */
+-  window.addEventListener('pagehide', flushSession);
++  window.addEventListener('pagehide', function () {
++    transport.dispose();
++    flushSession();
++  });
+   document.addEventListener('visibilitychange', function () {
+-    if (document.hidden) flushSession();
++    if (!document.hidden) return;
++    if (transportActive(transportView)) {
++      command('stop');
++      toast('El audio web se detuvo al ocultar la aplicación.');
++    }
++    flushSession();
+   });
+   window.addEventListener('storage', function (event) {
+     if (event.key !== data.key && event.key !== null) return;
+-    if (sessionPending || isModalOpen() || playing || storageConflict) {
++    if (sessionPending || isModalOpen() || transportActive(transportView) || storageConflict) {
+       storageConflict = true;
+       reportStorageFailure('conflict');
+       return;
+@@ -1276,11 +1273,9 @@
+       return;
+     }
+     Object.keys(playlistView.undo).forEach(discardPlaylistUndo);
+-    var liveBpm = state.bpm;
+-    state = opened.value;
+-    persistedBpm = state.bpm;
+-    if (run.catalogBpm) state.bpm = liveBpm;
+-    if (run.current && !songById(run.current)) run.current = null;
++    state = { songs: opened.value.songs, playlists: opened.value.playlists };
++    music.restore(opened.value);
++    if (music.currentId && !songById(music.currentId)) music.currentId = null;
+     if (run.plOpen && !plById(run.plOpen)) run.plOpen = null;
+     syncListIndex();
+     renderBeats();
+@@ -1291,6 +1286,5 @@
+   renderBeats();
+   renderAll();
+   showTab(preferences.get().startTab);
+-  updatePlayBtn();
+   if (opened.status === 'invalid' || opened.status === 'unavailable') reportStorageFailure(opened.status);
+ })();
+diff --git a/www/index.html b/www/index.html
+--- a/www/index.html
++++ b/www/index.html
+@@ -297,6 +297,9 @@
+ <script src="core/preferences.js"></script>
+ <script src="ui/motion.js"></script>
+ <script src="ui/feedback.js"></script>
++<script src="core/music.js"></script>
++<script src="audio/web.js"></script>
++<script src="audio/playback.js"></script>
+ <script src="app.js"></script>
+ <script>
+ (function () {
+diff --git a/tests/2-1.test.js b/tests/2-1.test.js
+new file mode 100644
+--- /dev/null
++++ b/tests/2-1.test.js
+@@ -0,0 +1,182 @@
++'use strict';
++const assert = require('node:assert/strict');
++const { test } = require('node:test');
++const fs = require('node:fs');
++const vm = require('node:vm');
++
++function load(window = {}) {
++  for (const file of ['core/music', 'audio/web', 'audio/playback']) {
++    if (fs.existsSync('www/' + file + '.js')) vm.runInNewContext(fs.readFileSync('www/' + file + '.js', 'utf8'), { window });
++  }
++  assert.ok(window.ST, 'faltan los módulos clásicos de 2.1');
++  return window.ST;
++}
++
++function bench(suspended = false) {
++  const timers = new Map(), frames = new Map(), sources = [], resumes = [];
++  let token = 0, context;
++  const put = (map, callback) => { const id = ++token; map.set(id, callback); return id; };
++  function gain() {
++    return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
++      connect() {}, disconnect() { this.disconnected = true; } };
++  }
++  const ST = load({
++    AudioContext: function () {
++      context = this;
++      this.currentTime = 0;
++      this.state = suspended ? 'suspended' : 'running';
++      this.resume = () => new Promise((resolve, reject) => resumes.push({
++        resolve: () => { this.state = 'running'; resolve(); }, reject
++      }));
++      this.createGain = gain;
++      this.createOscillator = () => {
++        const node = { frequency: {}, connect() {}, disconnect() { this.disconnected = true; },
++          start(time) { this.time = time; }, stop(time) { this.stopAt = time; } };
++        sources.push(node);
++        return node;
++      };
++    },
++    setInterval(fn, ms) { assert.equal(ms, 25); return put(timers, fn); },
++    clearInterval(id) { timers.delete(id); },
++    requestAnimationFrame(fn) { return put(frames, fn); },
++    cancelAnimationFrame(id) { frames.delete(id); }
++  });
++  const transport = ST.createPlayback(ST.createWebAudio());
++  const beats = [];
++  transport.subscribe(() => {}, beat => beats.push(beat));
++  const config = { bpm: 120, beats: 4, sound: true, volume: 100, click: 'classic', accentMask: '1000', background: false };
++  const song = { currentId: null, playlistId: null, index: null, catalogBpm: false };
++  let seq = 0;
++  async function command(kind, changes = {}) {
++    const state = await transport.snapshot();
++    return transport.send({ v: 1, clientId: 'test', seq: ++seq, expectedEngineId: state.engineId,
++      expectedSession: state.session, kind, config, context: song, ...changes });
++  }
++  return { transport, command, config, timers, frames, resumes, sources, beats,
++    tick(time) { context.currentTime = time; for (const fn of timers.values()) fn(); },
++    draw(time) { context.currentTime = time; for (const [id, fn] of [...frames]) { frames.delete(id); fn(); } } };
++}
++
++test('musical · catálogo temporal, TAP monotónico y aparición exacta', () => {
++  const music = load().createMusic({ bpm: 110, beats: 4, sound: true });
++  assert.equal(music.applyCatalogBpm(149.7), true);
++  music.setTempo(151);
++  assert.equal(music.persistedBpm, 110);
++  music.tap(100);
++  music.tap(600);
++  assert.equal(music.bpm, 120);
++  assert.equal(music.persistedBpm, 120);
++  const list = { id: 'set', songIds: ['a', 'b', 'a'] };
++  const lookup = id => ({ id, bpm: id === 'a' ? 90 : 160, beats: 3 });
++  music.load(lookup('a'), { id: 'set', index: 2 });
++  assert.equal(music.step(1, list, lookup), false);
++  assert.equal(music.step(-1, list, lookup), true);
++  assert.equal(music.currentId, 'b');
++  assert.equal(music.list.index, 1);
++});
++
++test('stop con sesión esperada obsoleta invalida resume y el reinicio crea un solo reloj', async () => {
++  const b = bench(true);
++  const start = await b.command('start');
++  assert.equal(start.accepted, true);
++  assert.equal(start.snapshot.status, 'starting');
++  assert.equal(b.sources.length, 0);
++  await b.command('stop', { expectedSession: 0 });
++  await b.command('start');
++  b.resumes[0].resolve();
++  await new Promise(setImmediate);
++  assert.equal(b.sources.length, 0);
++  b.resumes[1].resolve();
++  await new Promise(setImmediate);
++  assert.equal((await b.transport.snapshot()).status, 'playing');
++  assert.equal(b.sources.length, 1);
++  assert.equal(b.timers.size, 1);
++  assert.equal(b.frames.size, 1);
++  await b.command('stop');
++  assert.equal(b.sources[0].stopAt, 0);
++  assert.equal(b.sources[0].disconnected, true);
++  assert.equal(b.timers.size + b.frames.size, 0);
++});
++
++test('resume rechazado genera DEVICE y deja el motor sin trabajo', async () => {
++  const b = bench(true);
++  await b.command('start');
++  b.resumes[0].reject(new Error('injected'));
++  await new Promise(setImmediate);
++  const state = await b.transport.snapshot();
++  assert.equal(state.status, 'error');
++  assert.equal(state.reason, 'DEVICE');
++  assert.equal(b.sources.length + b.timers.size + b.frames.size, 0);
++});
++
++test('frontera, mute visual, clic classic e instante vencido sin ráfaga', async () => {
++  const b = bench();
++  await b.command('start');
++  assert.equal(b.sources[0].time, 0.08);
++  assert.equal(b.sources[0].frequency.value, 1500);
++  assert.equal(b.sources[0].type, 'triangle');
++  const request = await b.command('configure', { config: { ...b.config, beats: 3, sound: false, bpm: 300, accentMask: '100' } });
++  assert.equal(request.snapshot.config.beats, 4);
++  b.tick(0.49);
++  assert.equal((await b.transport.snapshot()).config.beats, 3);
++  b.draw(0.58);
++  assert.equal(b.beats.at(-1).index, 1);
++  assert.equal(b.sources.length, 1);
++  await b.command('configure', { config: { ...b.config, bpm: 30 } });
++  b.tick(8.7);
++  assert.ok(b.sources.slice(1).every(source => source.time >= 8.7));
++  assert.ok(b.sources.length <= 2);
++  await b.command('stop');
++});
++
++test('duplicar un Stop admitido no cancela un inicio posterior', async () => {
++  const b = bench();
++  await b.command('start');
++  const stopped = await b.command('stop');
++  await b.command('start');
++  const duplicate = await b.transport.send({ v: 1, kind: 'stop', clientId: 'test', seq: stopped.snapshot.appliedSeq,
++    expectedEngineId: stopped.snapshot.engineId, expectedSession: stopped.snapshot.session });
++  assert.equal(duplicate.accepted, false);
++  assert.equal((await b.transport.snapshot()).status, 'playing');
++  await b.command('stop');
++});
++
++test('un retraso conserva la fase anterior hasta la primera frontera futura', async () => {
++  const b = bench();
++  await b.command('start');
++  await b.command('configure', { config: { ...b.config, bpm: 30 } });
++  b.tick(1.51);
++  assert.equal(b.sources.length, 2);
++  assert.ok(Math.abs(b.sources[1].time - 1.58) < 1e-8);
++  assert.equal((await b.transport.snapshot()).config.bpm, 30);
++  assert.ok((await b.transport.snapshot()).nextBeatInMs < 100);
++  const ended = b.sources[0];
++  ended.onended();
++  await b.command('stop');
++  assert.equal(ended.stopAt, 0.15000000000000002);
++  assert.equal(ended.disconnected, true);
++});
++
++test('A1 solo aplica la última configuración admitida y conserva Stop ante un error tardío', async () => {
++  const b = bench(true);
++  await b.command('start');
++  await b.command('stop');
++  await b.command('start');
++  b.resumes[0].reject(new Error('old resume'));
++  await new Promise(setImmediate);
++  assert.equal((await b.transport.snapshot()).status, 'starting');
++  const stale = await b.command('configure', { expectedSession: 0 });
++  assert.equal(stale.code, 'STALE');
++  const first = await b.command('configure', { config: { ...b.config, bpm: 121 } });
++  const last = await b.command('configure', { config: { ...b.config, bpm: 130 } });
++  assert.equal(first.accepted, true);
++  assert.equal(last.accepted, true);
++  assert.equal(last.snapshot.appliedSeq, undefined);
++  b.resumes[1].resolve();
++  await new Promise(setImmediate);
++  const applied = await b.transport.snapshot();
++  assert.equal(applied.config.bpm, 130);
++  assert.equal(applied.appliedSeq, 6);
++  assert.equal(b.sources.length, 1);
++  await b.command('stop');
++});
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -908,3 +908,82 @@
+   assert.deepEqual(result.afterFrame, result.original);
+   assert.deepEqual(result.reasons, ['replaced', 'cancelled', 'cancelled']);
+ });
++
++test('Q8 legado · conserva BPM visible, límites y persistencia temporal de catálogo', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  await page.evaluate(() => SetlistTempo.setBpm(12));
++  assert.equal(await page.locator('#bpm-val').textContent(), '30');
++  await page.evaluate(() => SetlistTempo.setBpm(430));
++  assert.equal(await page.locator('#bpm-val').textContent(), '300');
++  assert.equal(await page.evaluate(() => SetlistTempo.applyCatalogBpm(142)), true);
++  await page.evaluate(() => {
++    SetlistTempo.setBpm(143);
++    window.dispatchEvent(new Event('pagehide'));
++  });
++  assert.equal(await page.locator('#bpm-val').textContent(), '143');
++  assert.equal(JSON.parse(await readRaw(page)).bpm, 300);
++});
++
++test('Q8 · Detener durante resume pendiente nunca programa una fuente', async t => {
++  const { page } = await openApp(t);
++  await page.evaluate(() => {
++    window.q8Starts = 0;
++    window.q8Release = null;
++    window.AudioContext = function () {
++      const ctx = { currentTime: 0 };
++      Object.defineProperty(ctx, 'state', { get: () => window.q8Release ? 'running' : 'suspended' });
++      ctx.resume = () => new Promise(resolve => {
++        window.q8Finish = () => { window.q8Release = true; resolve(); };
++      });
++      ctx.createGain = () => ({
++        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
++        connect() {}, disconnect() {}
++      });
++      ctx.createOscillator = () => {
++        window.q8Starts++;
++        return { frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} };
++      };
++      return ctx;
++    };
++  });
++  const play = page.locator('#btn-play');
++  await play.click();
++  assert.match(await play.textContent(), /Parar/);
++  await play.click();
++  await page.evaluate(() => window.q8Finish());
++  await page.waitForTimeout(160);
++  assert.match(await play.textContent(), /Iniciar/);
++  assert.equal(await page.evaluate(() => window.q8Starts), 0, 'resume pendiente no debe crear clics');
++});
++
++test('Q8 · salida web real o error explícito cuando el motor carece de AudioContext', async t => {
++  const { page, externalRequests } = await openApp(t);
++  const play = page.locator('#btn-play');
++  if (!await page.evaluate(() => !!(window.AudioContext || window.webkitAudioContext))) {
++    await play.click();
++    assert.match(await page.locator('#toast').textContent(), /No se pudo iniciar/);
++    assert.match(await play.textContent(), /Iniciar/);
++    assert.equal(await page.locator('#beats .dot.on').count(), 0);
++    t.diagnostic('AudioContext y webkitAudioContext ausentes. Se verificó degradación, sin salida nativa.');
++    return;
++  }
++  await page.locator('#chk-sound').uncheck();
++  await play.click();
++  await page.locator('#beats .dot.on').waitFor();
++  await play.click();
++  await play.click();
++  await page.locator('#sel-beats').selectOption('3');
++  await page.evaluate(() => SetlistTempo.setBpm(300));
++  assert.equal(await page.locator('#beats .dot').count(), 3);
++  await page.locator('#beats .dot.on').waitFor();
++  assert.match(await play.textContent(), /Parar/);
++  await play.click();
++  await page.locator('#chk-sound').check();
++  await play.click();
++  await page.locator('#beats .dot.on').waitFor();
++  await play.click();
++  await page.waitForTimeout(240);
++  assert.equal(await page.locator('#beats .dot.on').count(), 0);
++  assert.match(await play.textContent(), /Iniciar/);
++  assert.deepEqual(externalRequests, []);
++});
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -1,12 +1,12 @@
+ # Progreso y autorizaciones
+ 
+-Corte 2026-12-14 · master · ff29fb9 · 1.1 y 1.2 integradas técnicamente y pendientes de validación física y aceptación. 1.3 tiene dictamen técnico independiente favorable en escritorio e integración técnica autorizada. 1.4 tiene dictamen técnico independiente favorable en escritorio, con validación física y aceptación pendientes. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
++Corte 2026-12-14 · master · a4db3d2 como base de 2.1 · 1.1 y 1.2 integradas técnicamente y pendientes de validación física y aceptación. 1.3 tiene dictamen técnico independiente favorable en escritorio e integración técnica autorizada. 1.4 tiene dictamen técnico independiente favorable en escritorio, con validación física y aceptación pendientes. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
+ 
+ |Fase|Estado|Unidades y dependencia directa|Cierre requerido|
+ |---|---|---|---|
+ |F0 Definición del producto|0.1 y 0.2 aceptadas, 0.3 aplazada|0.1 ← —<br>0.2 ← 0.1<br>0.3 ← 0.2|Paridad, estrategia de firma e infraestructura|
+ |F1 Fundamentos y marca|1.1 y 1.2 integradas técnicamente. 1.3 y 1.4 verificadas en escritorio. Validación física y aceptación pendientes.|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
+-|F2 Shell y navegación|Pendiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
++|F2 Shell y navegación|2.1 en revisión independiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
+ |F3 Metrónomo|Pendiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
+ |F4 Audio y reproducción persistente|Pendiente|4.1 ← 3.2<br>4.2 ← 4.1<br>4.3 ← 4.2|Audio físico y bloqueo|
+ |F5 Modo escenario|Pendiente|5.1 ← 4.3<br>5.2 ← 5.1|Ensayo en dos ejes|
+@@ -31,7 +31,7 @@
+ |1.2|Integrada técnicamente · pendiente física y de aceptación|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff incremental](evidence/1.2/review-delta.patch) · ff29fb9|Dictamen técnico independiente favorable|El propietario autorizó la integración técnica de 1.2 el 2026-12-13. Validaciones físicas pendientes.|— / —|
+ |1.3|Verificada en escritorio · integración técnica autorizada; aceptación y física pendientes|S|[Revisión independiente](evidence/1.3/review.md) · [diff de revisión](evidence/1.3/review-delta.patch)|Dictamen técnico favorable|El propietario autorizó integrar técnicamente 1.3 el 2026-12-14. Validaciones físicas pendientes.|— / —|
+ |1.4|Verificada en escritorio · validación física y aceptación pendientes|S|[Revisión independiente](evidence/1.4/review.md) · [diff incremental](evidence/1.4/review-delta.patch) · [avisos npm](evidence/1.4/security-review.md)|Dictamen técnico favorable|Anime.js fuera del arranque. Validación física de Haptics pendiente.|— / —|
+-|2.1|Pendiente|S|—|—|—|— / —|
++|2.1|En revisión independiente|S|[Q0, Q2 y Q8](evidence/2.1/README.md) · [diff incremental](evidence/2.1/incremental.patch)|Pendiente|Solo 2.1. Aceptación definitiva pendiente.|— / —|
+ |2.2|Pendiente|S|—|—|—|— / —|
+ |2.3|Pendiente|T|—|—|—|— / —|
+ |3.1|Pendiente|D|—|—|—|— / —|
+@@ -183,3 +183,11 @@
+ Q0, Q1, Q3 y Q4 aplicables · 65 unitarios, 50 casos Chromium y 48 aprobados en WebKit con dos omisiones heredadas (arrastre táctil CDP y MP3). Cero fallos finales. Verificadas las once categorías y los cuatro perfiles, los hashes de Anime.js y licencia y la integridad SHA-512 del tarball local de Haptics. Anime.js permanece fuera del arranque.
+ 
+ La [auditoría npm](evidence/1.4/security-review.md) confirma cinco entradas de paquete del árbol de desarrollo del CLI. La remediación continúa pendiente. Siguen pendientes Android/WebView mínimo y actual, Safari físico, hápticos nativos, TalkBack, VoiceOver y la aceptación del propietario. Sin instalaciones, APK, staging, commit, push ni avance a 2.1.
++
++### Ejecución 2.1 · 2026-12-14
++
++Base a4db3d2, con 1.3 y 1.4 integradas. La sesión musical, fachada A1 y salida Web Audio se separaron en tres módulos clásicos. Se mantuvieron los controles, el respaldo v1, el timbre clásico y la gestión de pantalla despierta. Stop invalida la generación y libera salida y callbacks; los retrasos avanzan fase sin ráfagas.
++
++Q0/Q2/Q8 · 72 unitarios descubiertos, 29 por npm en copia aislada, 53 pruebas Chromium y 51 WebKit Windows con dos omisiones del banco. WebKit comprobó degradación y cancelación simulada; el corte local carece de AudioContext. La escucha, latencia física, Android 7 y Safari físico siguen pendientes. [Resultados, rojo y verde, y límites](evidence/2.1/README.md).
++
++**2.1 En revisión independiente.** Sin aceptación definitiva, avance a 2.2, staging, commit ni push.

@@ -1,12 +1,12 @@
 # Progreso y autorizaciones
 
-Corte 2026-12-14 · master · ff29fb9 · 1.1 y 1.2 integradas técnicamente y pendientes de validación física y aceptación. 1.3 tiene dictamen técnico independiente favorable en escritorio e integración técnica autorizada. 1.4 tiene dictamen técnico independiente favorable en escritorio, con validación física y aceptación pendientes. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
+Corte 2026-12-14 · master · a4db3d2 como base de 2.1 · 1.1 y 1.2 integradas técnicamente y pendientes de validación física y aceptación. 1.3 tiene dictamen técnico independiente favorable en escritorio e integración técnica autorizada. 1.4 tiene dictamen técnico independiente favorable en escritorio, con validación física y aceptación pendientes. 2.1 y 2.2 integradas técnicamente con validaciones físicas pendientes; 2.3 queda en revisión independiente. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
 
 |Fase|Estado|Unidades y dependencia directa|Cierre requerido|
 |---|---|---|---|
 |F0 Definición del producto|0.1 y 0.2 aceptadas, 0.3 aplazada|0.1 ← —<br>0.2 ← 0.1<br>0.3 ← 0.2|Paridad, estrategia de firma e infraestructura|
 |F1 Fundamentos y marca|1.1 y 1.2 integradas técnicamente. 1.3 y 1.4 verificadas en escritorio. Validación física y aceptación pendientes.|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
-|F2 Shell y navegación|Pendiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
+|F2 Shell y navegación|2.1 y 2.2 integradas técnicamente · 2.3 en revisión independiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
 |F3 Metrónomo|Pendiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
 |F4 Audio y reproducción persistente|Pendiente|4.1 ← 3.2<br>4.2 ← 4.1<br>4.3 ← 4.2|Audio físico y bloqueo|
 |F5 Modo escenario|Pendiente|5.1 ← 4.3<br>5.2 ← 5.1|Ensayo en dos ejes|
@@ -31,9 +31,9 @@ Todas las columnas de aprobación comienzan sin conceder. No inferir permisos de
 |1.2|Integrada técnicamente · pendiente física y de aceptación|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff incremental](evidence/1.2/review-delta.patch) · ff29fb9|Dictamen técnico independiente favorable|El propietario autorizó la integración técnica de 1.2 el 2026-12-13. Validaciones físicas pendientes.|— / —|
 |1.3|Verificada en escritorio · integración técnica autorizada; aceptación y física pendientes|S|[Revisión independiente](evidence/1.3/review.md) · [diff de revisión](evidence/1.3/review-delta.patch)|Dictamen técnico favorable|El propietario autorizó integrar técnicamente 1.3 el 2026-12-14. Validaciones físicas pendientes.|— / —|
 |1.4|Verificada en escritorio · validación física y aceptación pendientes|S|[Revisión independiente](evidence/1.4/review.md) · [diff incremental](evidence/1.4/review-delta.patch) · [avisos npm](evidence/1.4/security-review.md)|Dictamen técnico favorable|Anime.js fuera del arranque. Validación física de Haptics pendiente.|— / —|
-|2.1|Pendiente|S|—|—|—|— / —|
-|2.2|Pendiente|S|—|—|—|— / —|
-|2.3|Pendiente|T|—|—|—|— / —|
+|2.1|Integrada técnicamente · física y aceptación pendientes|S|[Q0, Q2 y Q8](evidence/2.1/README.md) · [diff incremental](evidence/2.1/2-1-incremental.patch)|[Dictamen técnico favorable en escritorio](evidence/2.1/review.md)|Integración autorizada para 2.2. Escucha, latencia y recuperación físicas pendientes.|— / —|
+|2.2|Integrada técnicamente · pendiente física y aceptación|S|[Q0, Q5 y Q15](evidence/2.2/README.md) · [diff incremental](evidence/2.2/incremental.patch)|Dictamen técnico favorable|El propietario autorizó integrar técnicamente 2.2 para 2.3 el 2026-12-14. Validaciones físicas y aceptación pendientes.|— / —|
+|2.3|En revisión independiente|T|Q0 89/89; Studio Chromium 44/44 y WebKit 44/44; playlists Chromium 24/25 y WebKit 23/25 con omisiones documentadas. Diff incremental y capturas comparativas entregados fuera del repositorio.|Pendiente|El propietario autorizó 2.3 el 2026-12-14. Revisión física y aceptación pendientes.|— / —|
 |3.1|Pendiente|D|—|—|—|— / —|
 |3.2|Pendiente|T|—|—|—|— / —|
 |4.1|Pendiente|S|—|—|—|— / —|
@@ -183,3 +183,56 @@ Dictamen técnico favorable en escritorio. La cancelación se vincula al trabajo
 Q0, Q1, Q3 y Q4 aplicables · 65 unitarios, 50 casos Chromium y 48 aprobados en WebKit con dos omisiones heredadas (arrastre táctil CDP y MP3). Cero fallos finales. Verificadas las once categorías y los cuatro perfiles, los hashes de Anime.js y licencia y la integridad SHA-512 del tarball local de Haptics. Anime.js permanece fuera del arranque.
 
 La [auditoría npm](evidence/1.4/security-review.md) confirma cinco entradas de paquete del árbol de desarrollo del CLI. La remediación continúa pendiente. Siguen pendientes Android/WebView mínimo y actual, Safari físico, hápticos nativos, TalkBack, VoiceOver y la aceptación del propietario. Sin instalaciones, APK, staging, commit, push ni avance a 2.1.
+
+### Ejecución 2.1 · 2026-12-14
+
+Base a4db3d2, con 1.3 y 1.4 integradas. La sesión musical, fachada A1 y salida Web Audio se separaron en tres módulos clásicos. Se mantuvieron los controles, el respaldo v1, el timbre clásico y la gestión de pantalla despierta. Stop invalida la generación y libera salida y callbacks; los retrasos avanzan fase sin ráfagas.
+
+Q0/Q2/Q8 · 72 unitarios descubiertos, 29 por npm en copia aislada, 53 pruebas Chromium y 51 WebKit Windows con dos omisiones del banco. WebKit comprobó degradación y cancelación simulada; el corte local carece de AudioContext. La escucha, latencia física, Android 7 y Safari físico siguen pendientes. [Resultados, rojo y verde, y límites](evidence/2.1/README.md).
+
+**2.1 En revisión independiente.** Sin aceptación definitiva, avance a 2.2, staging, commit ni push.
+
+### Revisión independiente de 2.1 · 2026-12-14
+
+Dictamen favorable para el corte web de escritorio verificado. Start redundante conserva revisión y appliedSeq durante resume y reproducción, y mantiene el primer Beat. El avance por pulsos vencidos normaliza el índice con el compás anterior antes de aplicar el nuevo. Las tres regresiones dieron rojo sobre la entrega y verde tras las correcciones acotadas.
+
+Q0/Q2/Q8 · 78 unitarios, 54 casos Chromium y 52 aprobados en WebKit Windows, cero fallos y dos omisiones en WebKit (arrastre CDP y MP3 sintético). Chromium ejercitó Web Audio real. En WebKit se verificaron la degradación explícita y los casos de ciclo de vida con adaptadores. La matriz, los resultados rojo/verde y el [diff de revisión](evidence/2.1/review-delta.patch) se detallan en el [dictamen](evidence/2.1/review.md).
+
+2.1 queda con revisión técnica de escritorio completada. Quedan pendientes la escucha, latencia y recuperación físicas en Android/WebView y Safari, y la aceptación del propietario. Sin avance a 2.2.
+
+
+### Integración técnica de 2.1 y ejecución de 2.2 · 2026-12-14
+
+El propietario autorizó la integración técnica de 2.1 tras el dictamen favorable de escritorio. Permanecen pendientes la escucha, latencia y recuperación físicas en Android/WebView y Safari, y la aceptación.
+
+2.2 centraliza navegación, Atrás, Escape, foco y scroll. La cápsula y el compacto usan el transporte de 2.1. Detener sigue disponible en los diálogos existentes y se entrega directamente al transporte. La [evidencia de 2.2](evidence/2.2/README.md) incluye resultados por motor, capturas y omisiones. **2.2 En revisión independiente.**
+
+### Revisión independiente de 2.2 · 2026-12-14
+
+Dictamen favorable para el corte web de escritorio verificado. La recarga conserva el detalle válido y los pasos propios de Atrás y Adelante. Se preservan la preferencia de inicio y el historial externo en los casos ejercitados. El compacto muestra título y BPM del mismo snapshot aplicado. Las dos reproducciones fallaron sobre la entrega y pasaron después de la corrección.
+
+Q0, Q5 y Q15, con regresiones Q2 y Q8 · 81 unitarios, 62 casos Chromium y 60 aprobados en WebKit Windows, cero fallos finales. WebKit omitió arrastre por CDP y MP3 y verificó la degradación cuando falta AudioContext. El [informe](evidence/2.2/review.md) conserva las regresiones intermedias, los resultados finales, el [diff incremental](evidence/2.2/review-delta.patch) y los límites de accesibilidad.
+
+2.2 queda con revisión técnica de escritorio completada. Pendientes aceptación del propietario, Android 7/WebView y Android actual, Safari físico, TalkBack, VoiceOver, giro, teclado, zoom y áreas seguras. Siguen pendientes las validaciones físicas de audio de 2.1. Sin avance a 2.3.
+
+### Integración técnica de 2.2 y ejecución de 2.3 · 2026-12-14
+
+El propietario autorizó integrar técnicamente 2.2 conservando sus validaciones físicas pendientes y ejecutar solo 2.3. `sheets.js` centraliza apertura, reemplazo, cierre, Escape/Atrás, foco, scroll, gestos y ajuste por viewport. `app.js` conserva las interfaces modales y las operaciones existentes; Detener permanece fijo dentro de la hoja. `sheets.css` mantiene cabecera y acciones accesibles, evita recortar el pie y conserva la distribución subyacente. No se instaló nada ni se modificaron Android, backend, CI o lockfiles.
+
+TDD · los primeros cinco casos unitarios de 2.3 fallaron al faltar el gestor y pasaron después de implementarlo; al cierre la suite quedó en 8/8. La primera prueba de foco nativo también reprodujo que Shift+Tab escapaba del diálogo en Chromium y enfocaba el propio diálogo en WebKit. Con autorización expresa del propietario se añadió un manejador mínimo de los límites Tab/Shift+Tab; el resto de semántica, Escape y modal permanece nativo. En Q15 se añadió una aserción que primero reprodujo el corte del pie en 390×844: el contenedor medía 21 px y las acciones 42 px. Tras retirar el límite de altura del pie, el contenedor mide 50 px y ambos botones quedan dentro. Las capturas confirmaron el cambio de modal centrado a hoja inferior y que Cancelar/Guardar quedan completos.
+
+Q0 · `node --test --test-reporter=spec "tests/*.test.js"`: **89/89**, sin fallos ni omisiones. `node --check` pasó para `sheets.js`, `app.js` y ambos arneses; `git diff --check` y el check del índice finalizaron sin errores. Q5/Q6/Q15 y regresiones del shell: `tests/studio.browser.cjs`, **44/44** Chromium 159.0.8154.59 y **44/44** WebKit 27.2; Playwright 1.65.0. Q2/Q13 y regresiones de playlists: `tests/playlists.browser.cjs`, Chromium **24/25** (MP3 sintético omitido) y WebKit **23/25** (omitidos arrastre CDP y MP3). Cero fallos en las ejecuciones finales. Una ejecución intermedia tuvo un timeout de estabilidad al pulsar Importar; la prueba aislada y la suite completa posterior pasaron. Las suites browser necesitaron autorización limitada para loopback local; su harness bloquea el tráfico externo.
+
+Q15 comprobó hojas en los once viewports de la batería aplicable, incluidos 320×568, 390×844 y 568×320. En 390×844: formulario/selector 70%→94%, menú ≤60%, pie y acciones dentro de la hoja. Contraste computado en ambos motores: título 15,52:1; etiqueta y placeholder 7,09:1; texto del campo 15,52:1; botones Cancelar 15,52:1 y Guardar 12,53:1; anillo de foco de 3 px 12,80:1. El harness bloqueó peticiones fuera del origen local y no observó solicitudes externas.
+
+El WebKit usado es el ejecutable local ya instalado, revisión 2368, expuesto como 27.2 con Playwright 1.65.0; no se descargó otro navegador. Las simulaciones de fallback, orientación, reducción del sistema y teclado no acreditan WebView antiguo, teclado IME ni dispositivo físico. Android 7+, WebView real, Safari físico, TalkBack, VoiceOver, zoom y validación táctil/IME permanecen pendientes. Las capturas comparativas y el diff incremental revisable se entregan fuera del árbol del repositorio para conservar el alcance autorizado.
+
+**2.3 queda En revisión independiente.** Revisión independiente, validación física y aceptación del propietario pendientes. Sin APK, staging, commit, push ni avance a 3.1.
+
+### Revisión independiente de 2.3 · 2026-12-14
+
+Dictamen favorable para el corte web de escritorio. Las reproducciones confirmaron cuatro defectos de la entrega de Luna. Se preserva la hoja nueva ante close nativo tardío, se cancela el arrastre al reemplazar, se ancla el fallback sin inset y la expansión aplica primero la altura final y anima solo transform.
+
+Q0, Q5, Q6 y Q13, con regresiones Q2, Q8 y Q15 · 89 unitarios, 74 aprobados en Chromium con MP3 sintético y 72 en WebKit Windows con dos omisiones (arrastre CDP y MP3). Cero fallos en las matrices finales. Las cinco pruebas focalizadas se repitieron en ambos motores tras sincronizar la aserción con el cierre nativo. [Informe, rojo/verde y resultados](evidence/2.3/review.md) · [Diff respecto a Luna](evidence/2.3/review-delta.patch).
+
+Pendientes Android 7 y actual, WebView y Safari físicos, TalkBack, VoiceOver, IME, zoom, giro y tacto. La aceptación del propietario sigue pendiente. Sin avance a 3.1.

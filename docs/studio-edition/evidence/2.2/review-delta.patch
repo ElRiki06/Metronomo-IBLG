@@ -1,0 +1,182 @@
+diff --git a/www/app.js b/www/app.js
+--- a/www/app.js
++++ b/www/app.js
+@@ -665,7 +665,10 @@
+ 
+   function renderCompact() {
+     if (!shell || !navigation) return;
+-    if (shell.renderTransport(run.tab, transportView, $('now-title').textContent, music.bpm)) {
++    var context = transportView && transportView.context;
++    var song = context && context.currentId && songById(context.currentId);
++    var title = context && context.catalogBpm ? 'Tempo de catálogo' : (song ? song.title : 'Tempo libre');
++    if (shell.renderTransport(run.tab, transportView, title, music.bpm)) {
+       navigation.focus(isModalOpen() ? ($('modal-title') || $('modal-card')) : routeHeading(navigation.current()), true);
+     }
+   }
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -1180,3 +1180,89 @@
+   assert.deepEqual(await page.evaluate(() => ({ ...window.navNative, length: history.length })),
+     { registered: 1, minimized: 1, removed: 0, length: start });
+ });
++
++test('revisión 2.2 · recargar conserva el detalle y permite Atrás y Adelante', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  await page.goto(origin + '/origen-sintetico');
++  await page.goto(origin);
++  await page.locator('[data-tab="playlists"]').click();
++  await page.locator('[data-action="open-playlist"]').click();
++  const title = await page.locator('#pl-title').textContent();
++  await page.reload();
++  assert.equal(await page.locator('#pl-title').isVisible(), true);
++  assert.equal(await page.locator('#pl-title').textContent(), title);
++  assert.match(await page.locator('#btn-play').textContent(), /Iniciar/);
++  await page.goBack();
++  await page.locator('#pl-index-title').waitFor();
++  await page.goForward();
++  await page.locator('#pl-title').waitFor();
++  await page.goBack();
++  await page.locator('#pl-index-title').waitFor();
++  await page.goBack();
++  await page.locator('#view-metro.active').waitFor();
++  await page.goBack();
++  assert.equal(new URL(page.url()).pathname, '/origen-sintetico');
++});
++
++test('revisión 2.2 · el título y BPM del compacto cambian juntos al aplicar Configure', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  await page.evaluate(() => {
++    window.reviewClock = 0;
++    window.AudioContext = function () {
++      return { state: 'running', get currentTime() { return window.reviewClock; },
++        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
++        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
++      };
++    };
++  });
++  await page.locator('#btn-play').click();
++  await page.locator('[data-tab="library"]').click();
++  const requestedTitle = await page.locator('[data-action="load-song"][data-id="luz"] .row-title').textContent();
++  await page.locator('[data-action="load-song"][data-id="luz"]').click();
++  await page.locator('[data-tab="library"]').click();
++  assert.equal(await page.locator('#compact-bpm').textContent(), '108 BPM');
++  assert.equal(await page.locator('#compact-title').textContent(), 'Tempo libre');
++  await page.evaluate(() => { window.reviewClock = 0.54; });
++  await page.waitForFunction(title => document.getElementById('compact-title').textContent === title, requestedTitle);
++  assert.equal(await page.locator('#compact-bpm').textContent(), '96 BPM');
++  await page.locator('#compact-transport [data-action="transport-stop"]').click();
++});
++
++test('Q5 · una ruta solicitada durante history.go conserva un solo retorno', async t => {
++  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
++  await page.evaluate(() => {
++    document.querySelector('[data-tab="library"]').click();
++    document.querySelector('[data-tab="playlists"]').click();
++    document.querySelector('[data-tab="metro"]').click();
++    document.querySelector('[data-tab="library"]').click();
++  });
++  await page.waitForFunction(() => history.state.depth === 1 &&
++    history.state.route.visits.join(',') === 'metro,library');
++  await page.locator('#view-library.active').waitFor();
++  await page.goBack();
++  await page.locator('#view-metro.active').waitFor();
++  await page.goForward();
++  await page.locator('#view-library.active').waitFor();
++});
++
++test('Q5 · el dock sin Web Animations y Detener conservan el borrador del modal', async t => {
++  const { page } = await openApp(t);
++  await page.evaluate(() => {
++    Element.prototype.animate = undefined;
++    window.AudioContext = function () {
++      return { state: 'running', currentTime: 0,
++        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
++        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
++      };
++    };
++  });
++  await page.locator('#btn-play').click();
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="add-song"]').click();
++  await page.locator('#f-title').fill('Borrador de revisión');
++  await page.locator('#modal-stop').click();
++  assert.equal(await page.locator('#f-title').inputValue(), 'Borrador de revisión');
++  assert.equal(await page.locator('#modal').isVisible(), true);
++  await page.keyboard.press('Escape');
++  await page.locator('[data-action="add-song"]:focus').waitFor();
++});
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -206,3 +206,11 @@
+ El propietario autorizó la integración técnica de 2.1 tras el dictamen favorable de escritorio. Permanecen pendientes la escucha, latencia y recuperación físicas en Android/WebView y Safari, y la aceptación.
+ 
+ 2.2 centraliza navegación, Atrás, Escape, foco y scroll. La cápsula y el compacto usan el transporte de 2.1. Detener sigue disponible en los diálogos existentes y se entrega directamente al transporte. La [evidencia de 2.2](evidence/2.2/README.md) incluye resultados por motor, capturas y omisiones. **2.2 En revisión independiente.**
++
++### Revisión independiente de 2.2 · 2026-12-14
++
++Dictamen favorable para el corte web de escritorio verificado. La recarga conserva el detalle válido y los pasos propios de Atrás y Adelante. Se preservan la preferencia de inicio y el historial externo en los casos ejercitados. El compacto muestra título y BPM del mismo snapshot aplicado. Las dos reproducciones fallaron sobre la entrega y pasaron después de la corrección.
++
++Q0, Q5 y Q15, con regresiones Q2 y Q8 · 81 unitarios, 62 casos Chromium y 60 aprobados en WebKit Windows, cero fallos finales. WebKit omitió arrastre por CDP y MP3 y verificó la degradación cuando falta AudioContext. El [informe](evidence/2.2/review.md) conserva las regresiones intermedias, los resultados finales, el [diff incremental](evidence/2.2/review-delta.patch) y los límites de accesibilidad.
++
++2.2 queda con revisión técnica de escritorio completada. Pendientes aceptación del propietario, Android 7/WebView y Android actual, Safari físico, TalkBack, VoiceOver, giro, teclado, zoom y áreas seguras. Siguen pendientes las validaciones físicas de audio de 2.1. Sin avance a 2.3.
+diff --git a/www/ui/navigation.js b/www/ui/navigation.js
+--- a/www/ui/navigation.js
++++ b/www/ui/navigation.js
+@@ -2,6 +2,18 @@
+   'use strict';
+ 
+   var roots = ['metro', 'library', 'playlists'];
++  function validHistory(entry) {
++    if (!entry || typeof entry.studioRoute !== 'string' || !/^setlist-navigation:\d+$/.test(entry.studioRoute) ||
++        !Number.isSafeInteger(entry.depth) || entry.depth < 0 || !entry.route) return false;
++    var saved = entry.route;
++    return Array.isArray(saved.visits) && saved.visits.length > 0 &&
++      saved.visits.every(function (tab) { return roots.indexOf(tab) >= 0; }) &&
++      (saved.playlist === null || typeof saved.playlist === 'string') &&
++      Array.isArray(saved.secondary) && saved.secondary.every(function (item) {
++        return item && item.id === null && item.secondary === true &&
++          (roots.indexOf(item.tab) >= 0 || item.tab === 'detect');
++      });
++  }
+   function model(home) {
+     var visits = [home], details = Object.create(null), secondary = [];
+     function rootEntry(tab) { return { tab: tab, id: details[tab] || null }; }
+@@ -40,9 +52,18 @@
+ 
+   function create(options) {
+     var route = model(options.home), history = window.history;
+-    var marker = 'setlist-navigation:' + Date.now(), scrollMode, depth = 0, pending = false, disposed = false, consuming = false;
++    var saved = !options.android && validHistory(history.state) &&
++      history.state.route.visits[0] === options.home ? history.state : null;
++    var marker = saved ? saved.studioRoute : 'setlist-navigation:' + Date.now();
++    var scrollMode, depth = saved ? saved.depth : 0, pending = false, disposed = false, consuming = false;
+     var contexts = Object.create(null), app = options.android, nativeListener;
+     var scroller = options.scroller, document = window.document, gesture = false, observer;
++    if (saved) {
++      var restored = saved.route;
++      if (restored.visits.indexOf('playlists') < 0) restored = Object.assign({}, restored, { playlist: null });
++      route.restore(restored);
++      route.prune(options.exists);
++    }
+     var current = route.current();
+     function key(entry) { return JSON.stringify([entry.tab, entry.id, !!entry.secondary]); }
+     function activeIn(view, node) { return node && view.contains(node) && !node.closest('[hidden],.hidden'); }
+@@ -163,7 +184,7 @@
+     }
+     function pop(event) {
+       var next = event.state;
+-      if (!next || next.studioRoute !== marker) return;
++      if (!validHistory(next) || next.studioRoute !== marker) return;
+       var previousDepth = depth;
+       depth = next.depth;
+       if (pending) pending = false;
+@@ -205,6 +226,7 @@
+         if (dragging !== gesture) { gesture = dragging; updateHistory(); }
+       });
+       observer.observe(scroller, { attributes: true, attributeFilter: ['class'] });
++      updateHistory();
+     }
+     return {
+       current: function () { return current; },

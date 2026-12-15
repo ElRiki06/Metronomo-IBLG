@@ -1,0 +1,110 @@
+/* Modal surfaces are native dialogs where available and use the same shell in legacy WebViews. */
+dialog.modal {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: block;
+  width: 100%; height: 100%; max-width: none; max-height: none;
+  margin: 0; padding: 0; overflow: hidden; overscroll-behavior: contain; border: 0;
+  background: transparent; color: var(--tx);
+}
+dialog.modal::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgba(0,0,0,.64); }
+dialog.modal.fallback-open { background: rgba(0,0,0,.64); }
+dialog.modal.hidden { display: none !important; }
+
+.modal-card {
+  position: absolute; left: 0; right: 0; bottom: 0; margin-left: auto; margin-right: auto;
+  display: flex; flex-direction: column;
+  width: calc(100% - 16px); max-width: 560px; height: 70%; max-height: 94%; min-height: 250px;
+  box-sizing: border-box; overflow: hidden;
+  padding: 7px 18px 12px;
+  padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  background: #191F1C; border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 20px 20px 0 0; box-shadow: 0 -12px 40px rgba(0,0,0,.28);
+  color: var(--tx);
+}
+.modal-card[data-sheet-kind="menu"] { height: auto; max-height: 60%; min-height: 150px; }
+.modal-card[data-sheet-level="expanded"] { height: 94%; max-height: 94%; }
+.modal-card.sheet-dragging { transition: none !important; }
+.modal-card.sheet-exit-ghost {
+  z-index: 51; pointer-events: none; position: fixed; left: 0; right: 0; bottom: 0;
+  margin-left: auto; margin-right: auto; visibility: visible; opacity: 1;
+}
+.sheet-ghost-title { flex: none; margin: 10px 0; font-size: 19px; line-height: 1.25; }
+.sheet-ghost-copy { color: var(--mu); font-size: 14px; line-height: 1.4; }
+
+.sheet-header { flex: none; }
+.sheet-grab-area {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 28px; margin: -2px -10px 0; cursor: grab; touch-action: none;
+}
+.sheet-grab-area:active { cursor: grabbing; }
+.sheet-grab { display: block; width: 38px; height: 4px; border-radius: 4px; background: #65716A; }
+.sheet-heading-row { display: flex; align-items: center; min-height: 42px; }
+.modal-card h3#modal-title { flex: 1; min-width: 0; margin: 0 8px 0 0; font-size: 19px; line-height: 1.25; word-wrap: break-word; overflow-wrap: break-word; }
+.sheet-expand {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 52px; min-height: 44px; padding: 0 8px; margin-right: 8px;
+  border-radius: 12px; color: var(--ac); font-size: 13px; line-height: 1.2; font-weight: 700;
+}
+.modal-card .sheet-footer-row [hidden] { display: none; }
+#modal-stop { margin: 3px 0 6px; }
+.sheet-expand:focus { outline: 2px solid var(--ac); outline-offset: 2px; }
+.sheet-expand:active { color: var(--tx); background: var(--s2); }
+.sheet-header .shell-stop { margin: 3px 0 6px; }
+.sheet-header .shell-stop[hidden] { display: none; }
+.modal-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.sheet-footer-row { flex: none; display: flex; align-items: center; border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; }
+.sheet-footer { flex: 1 1 auto; min-width: 0; overflow: visible; }
+.sheet-footer:empty { display: none; }
+
+.modal-content h3:not(#modal-title) { margin: 0 0 12px; font-size: 19px; }
+.modal-content p { margin: 0 0 14px; line-height: 1.45; }
+.modal-content .hint { color: var(--mu); font-size: 13px; }
+.modal-content label { display: block; font-size: 13px; color: var(--mu); margin-bottom: 10px; }
+.modal-content input[type=text], .modal-content input[type=search], .modal-content input[type=number],
+.modal-content textarea, .modal-content select {
+  display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px;
+  font: inherit; font-size: 16px; background: var(--s2); border: 1px solid var(--line);
+  border-radius: 10px; color: var(--tx);
+}
+.modal-content textarea { resize: vertical; }
+.sheet-footer .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; margin: 0; }
+.sheet-footer .modal-actions + .modal-actions { margin-top: 4px; }
+.sheet-footer .modal-actions .btn { margin: 4px 0 4px 8px; }
+.menu .btn { display: block; width: 100%; margin-bottom: 8px; text-align: left; }
+.err { color: var(--danger); font-size: 13px; min-height: 18px; }
+.modal-content .check { display: flex; align-items: center; color: var(--tx); font-size: 15px; padding: 9px 4px; border-bottom: 1px solid var(--line); margin: 0; }
+.check input { width: 20px; height: 20px; margin-right: 12px; flex: none; }
+.check small { color: var(--ac); margin-left: 6px; font-weight: 700; }
+.modal-content .menu .btn, .modal-content p { word-wrap: break-word; overflow-wrap: break-word; }
+.modal-card.pl-picker { padding-top: 5px; }
+.modal-card.pl-picker .modal-content { display: flex; flex-direction: column; }
+.pl-picker h3:not(#modal-title) { margin-bottom: 8px; }
+.pl-picker .pl-search-label { flex: none; margin-bottom: 6px; }
+.pl-search-label input::placeholder { color: var(--mu); opacity: 1; }
+.pl-picker-list { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; padding: 0 3px; }
+.modal-card .pl-check { min-height: 48px; }
+.pl-check input { margin-left: 2px; accent-color: var(--ac2); }
+.pl-check .bpm-badge small { margin-left: 0; }
+.pl-picker-footer { flex: none; padding-top: 2px; }
+.pl-picker-footer p { margin: 0; color: var(--mu); font-size: 13px; }
+.pl-picker-footer .modal-actions { margin: 4px -4px 0; }
+.pl-picker-footer .modal-actions .btn { margin: 4px; padding-left: 10px; padding-right: 10px; }
+
+@media (max-height: 420px) {
+  .modal-card { height: 100%; max-height: 100%; min-height: 0; border-radius: 0; padding-top: 2px; }
+  .modal-card[data-sheet-kind="menu"] { height: auto; max-height: 60%; min-height: 120px; border-radius: 20px 20px 0 0; }
+  .modal-card[data-sheet-level="expanded"] { height: 100%; max-height: 100%; }
+  .sheet-grab-area { min-height: 22px; }
+  .sheet-heading-row { min-height: 38px; }
+  .sheet-expand { display: none; }
+  .sheet-footer-row { flex-direction: column; align-items: stretch; }
+  .sheet-footer { max-height: none; overflow: visible; }
+}
+@media (max-width: 360px) {
+  .sheet-footer-row { flex-direction: column; align-items: stretch; }
+  .sheet-expand { align-self: flex-start; min-height: 36px; margin: 0 0 3px; }
+  .sheet-footer { max-height: none; overflow: visible; }
+}
+.modal-card h3#modal-title:focus { outline: 2px solid var(--ac); outline-offset: 2px; border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  .modal-card, .sheet-exit-ghost { transition: none !important; }
+}

@@ -27,18 +27,6 @@ button { cursor: pointer; border: 0; background: none; }
 .view { display: none; max-width: 520px; margin: 0 auto; }
 .view.active { display: block; }
 
-/* ---------- navegación ---------- */
-#nav {
-  display: flex; background: var(--s1); border-top: 1px solid var(--line);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-.nav-btn {
-  flex: 1; padding: 9px 4px 8px; color: var(--mu); font-size: 12px;
-  display: flex; flex-direction: column; align-items: center;
-}
-.nav-btn .nav-ic { font-size: 20px; line-height: 24px; }
-.nav-btn.active { color: var(--ac); }
-
 /* ---------- botones ---------- */
 .btn {
   padding: 10px 16px; border-radius: 12px; background: var(--s2);
@@ -217,50 +205,6 @@ select {
 }
 .pl-undo-card .btn { color: var(--ac); border-color: transparent; }
 
-/* ---------- modal ---------- */
-.modal {
-  position: fixed; left: 0; right: 0; top: 0; bottom: 0; background: rgba(0,0,0,.6);
-  display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
-}
-.modal-card {
-  width: 100%; max-width: 420px; max-height: 88%; overflow-y: auto;
-  background: var(--s1); border: 1px solid var(--line); border-radius: 18px; padding: 18px;
-}
-.modal-card h3 { margin: 0 0 12px; font-size: 19px; }
-.modal-card p { margin: 0 0 14px; line-height: 1.45; }
-.modal-card .hint { color: var(--mu); font-size: 13px; }
-.modal-card label { display: block; font-size: 13px; color: var(--mu); margin-bottom: 10px; }
-.modal-card input[type=text], .modal-card input[type=search], .modal-card input[type=number], .modal-card textarea, .modal-card select {
-  display: block; width: 100%; margin-top: 4px; padding: 10px 12px; font-size: 16px;
-  background: var(--s2); border: 1px solid var(--line); border-radius: 10px; color: var(--tx);
-}
-.modal-card textarea { resize: vertical; }
-.modal-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
-.modal-actions .btn { margin-left: 8px; }
-.menu .btn { display: block; width: 100%; margin-bottom: 8px; text-align: left; }
-.err { color: var(--danger); font-size: 13px; min-height: 18px; }
-.modal-card .check {
-  display: flex; align-items: center; color: var(--tx); font-size: 15px; padding: 9px 4px;
-  border-bottom: 1px solid var(--line); margin: 0;
-}
-.check input { width: 20px; height: 20px; margin-right: 12px; flex: none; }
-.check small { color: var(--ac); margin-left: 6px; font-weight: 700; }
-.modal-card .menu .btn, .modal-card h3, .modal-card p { overflow-wrap: break-word; }
-.modal-card h3:focus, .modal-card:focus { outline: none; }
-.modal-card.pl-picker {
-  display: flex; flex-direction: column; max-height: 100%; min-height: 0; padding: 14px;
-}
-.pl-picker h3 { margin-bottom: 8px; }
-.pl-picker .pl-search-label { margin-bottom: 6px; }
-.pl-search-label input::placeholder { color: var(--mu); opacity: 1; }
-.pl-picker-list { overflow-y: auto; min-height: 0; max-height: 52vh; padding: 0 3px; }
-.modal-card .pl-check { min-height: 48px; }
-.pl-check input { margin-left: 2px; accent-color: var(--ac2); }
-.pl-check .bpm-badge small { margin-left: 0; }
-.pl-picker-footer { flex: none; padding-top: 8px; }
-.pl-picker-footer p { margin: 0; color: var(--mu); font-size: 13px; }
-.pl-picker .modal-actions { flex-wrap: wrap; margin: 4px -4px 0; }
-.pl-picker .modal-actions .btn { margin: 4px; padding-left: 10px; padding-right: 10px; }
 @media (min-width: 460px) {
   .pl-edit-row { display: flex; align-items: center; }
   .pl-edit-controls { flex: none; margin: 0 0 0 8px; }
@@ -283,7 +227,6 @@ select {
 }
 
 /* ---------- detector de BPM ---------- */
-#app.detecting #nav { display: none; }
 #app.detecting #main { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 
 .detect-entry {

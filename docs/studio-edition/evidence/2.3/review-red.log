@@ -1,0 +1,85 @@
+✖ revisión 2.3 · close nativo tardío respeta la hoja reabierta (2970.4222ms)
+✖ revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior (989.9163ms)
+✖ revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert (1169.5676ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 0
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5986.0585
+
+✖ failing tests:
+
+test at tests\studio.browser.cjs:1566:1
+✖ revisión 2.3 · close nativo tardío respeta la hoja reabierta (2970.4222ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   draft: undefined,
+  +   open: false
+  -   draft: 'Sucesor',
+  -   open: true
+    }
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\studio.browser.cjs:1579:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { open: false, draft: undefined },
+    expected: { open: true, draft: 'Sucesor' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\studio.browser.cjs:1585:1
+✖ revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior (989.9163ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   draft: undefined,
+  -   draft: 'Canción de prueba con un título largo de ochenta caracteres para comprobar el aj',
+      dragging: false,
+  +   open: false
+  -   open: true
+    }
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\studio.browser.cjs:1599:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { open: false, dragging: false, draft: undefined },
+    expected: { open: true, dragging: false, draft: 'Canción de prueba con un título largo de ochenta caracteres para comprobar el aj' },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests\studio.browser.cjs:1602:1
+✖ revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert (1169.5676ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+    {
+  +   bottom: 640,
+  -   bottom: 320,
+      left: 0,
+      right: 568,
+  +   top: 320
+  -   top: 0
+    }
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\studio.browser.cjs:1621:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: { top: 320, left: 0, right: 568, bottom: 640 },
+    expected: { top: 0, left: 0, right: 568, bottom: 320 },
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

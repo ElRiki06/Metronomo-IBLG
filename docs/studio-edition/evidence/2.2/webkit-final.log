@@ -1,0 +1,81 @@
+✔ guardar desde Biblioteca devuelve el foco al botón de la canción renderizada (1889.3866ms)
+✔ eliminar desde Biblioteca devuelve el foco a una acción disponible (1530.2777ms)
+✔ el selector filtrado encierra el foco aunque todas las canciones estén ocultas (1340.2882ms)
+✔ crear, renombrar y escribir el nombre de una copia admiten nombres repetidos (2075.6478ms)
+✔ Deshacer no recupera una canción eliminada de Biblioteca y reimportada con el mismo ID (3077.6192ms)
+✔ Deshacer restaura una aparición repetida de un respaldo anterior (2086.7175ms)
+✔ Deshacer mantiene la posición cuando la canción siguiente aparece más de una vez (1277.4322ms)
+✔ los modales de BPM, canción y respaldo recuperan el control que los abrió (2221.9901ms)
+✔ índice y detalle vacíos ofrecen una acción única y regreso desde Biblioteca (2233.5837ms)
+✔ las tarjetas abren con teclado y el detalle distingue la canción cargada (1266.3294ms)
+✔ la canción cargada desde Biblioteca también se reconoce dentro de la playlist (1319.0411ms)
+✔ el selector conserva selecciones entre filtros, no duplica y cancela sin guardar (2586.1054ms)
+✔ cada copia tiene nombre único, identificador propio y referencias independientes (2374.6484ms)
+✔ flechas y arrastre actualizan el orden persistido y cancelar revierte la vista previa (2764.4678ms)
+✔ importar un respaldo aditivo conserva el detalle, el scroll, Deshacer y la canción cargada (2949.6624ms)
+✔ retirar y deshacer conservan la biblioteca, la posición y el contexto activo (3631.0565ms)
+✔ restaura el scroll desde el metrónomo y al cerrar el selector (1742.7798ms)
+✔ el índice restaura su scroll y Deshacer queda asociado a la playlist de origen (2800.1545ms)
+✔ Deshacer valida que la canción y la playlist todavía existen (2528.6952ms)
+✔ un respaldo v1 conserva su forma, orden y texto literal al importar y exportar (1947.4646ms)
+✔ el diálogo contiene el foco y el selector cabe a cinco anchos móviles y en tablet (5650.4432ms)
+﹣ el arrastre táctil desplaza la lista larga y touchCancel conserva el orden (0.3693ms) # SKIP
+✔ la ruta de Touch Events reordena cuando Pointer Events no existe (1035.0416ms)
+✔ YouTube carga el tempo de catálogo sin modificar el respaldo (1870.4572ms)
+﹣ el detector analiza el MP3 de prueba y permite aplicar el resultado (0.2188ms) # SKIP
+✔ captura las pantallas de referencia del estado heredado (1912.5416ms)
+✔ el shell renderiza Black & Mint y Nunito local en los tres pesos aprobados (1895.3971ms)
+✔ el helper crea iconos Lucide con color heredado y nombre accesible contextual (1191.9368ms)
+✔ la carga sin fuentes conserva el fallback local del sistema (951.318ms)
+✔ la app sigue utilizable si el helper Lucide opcional no carga (1002.7273ms)
+✔ el foco de teclado queda visible en un control nativo (1079.1477ms)
+✔ los pasos del metrónomo siguen siendo legibles mientras se pulsan (1280.2181ms)
+ℹ .step:not(.edit) pressed: 8.59:1
+ℹ .step.edit pressed: 8.59:1
+✔ contraste de transporte, pulsos, estado de navegación, bordes y foco (1020.0296ms)
+ℹ play text: 12.53:1
+ℹ stop text: 7.12:1
+ℹ stop surface: 7.12:1
+ℹ tap pulse text: 12.53:1
+ℹ beat fill: 12.80:1
+ℹ first beat fill: 10.34:1
+ℹ navigation active text: 11.46:1
+ℹ navigation default text: 7.86:1
+ℹ step functional border: 8.59:1
+ℹ select functional border: 8.59:1
+ℹ step focus ring: 15.51:1
+✔ Q15 conserva el área musical y verifica la geometría de la cápsula (1112.0913ms)
+✔ Q15 registra objetivos heredados de Metro y Biblioteca (1079.0985ms)
+✔ a 320px el título largo del metrónomo conserva el texto y su elipsis heredada (1463.1676ms)
+✔ las opciones de Metro no invaden el borde con texto CSS duplicado (960.0438ms)
+✔ cuota al guardar una canción conserva el formulario y permite reintentar (1756.4273ms)
+✔ un arrastre rechazado restaura el DOM y permite reordenar después (2036.8776ms)
+✔ retirar, Deshacer, duplicar y eliminar conservan su estado y permiten reintentar tras cuota (3390.7038ms)
+✔ otra pestaña reconcilia preferencias y notifica una revisión sin reescribir (1433.7117ms)
+✔ guardar inmediatamente combina el tempo pendiente con el respaldo y excluye BPM temporal (1600.4115ms)
+✔ cuota durante importación y flush conserva el borrador y reintenta sobre el último catálogo (1447.4992ms)
+✔ una edición externa se lee si está limpio y bloquea mezcla con un borrador abierto (1968.8944ms)
+✔ JSON corrupto permanece intacto y se puede recuperar desde Respaldo (1758.0455ms)
+✔ los colores y las repeticiones sobreviven al duplicar y al respaldo, al margen de preferencias (2097.748ms)
+✔ motion y feedback se enlazan localmente y reaccionan a preferencias y reducción del sistema (1670.9803ms)
+✔ el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms (1161.1315ms)
+✔ la rueda no emite hápticos al intentar sobrepasar 30 o 300 BPM (1168.0845ms)
+✔ FLIP reemplaza antes de medir y restaura estilos CSSOM al cancelar antes y después de rAF (1009.4634ms)
+ℹ {"firstOrder":["rect","rect","rect","rect","flush"],"original":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFirst":[[["translate(-25.125px, 0px)",""],["none",""]],[["translate(-25.125px, 0px) rotate(2deg)",""],["none",""]]],"duringSecond":[[["translate(-50.25px, 0px)",""],["none",""]],[["translate(-50.25px, 0px) rotate(2deg)",""],["none",""]]],"staleCancel":false,"beforeFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFrame":[[["none",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]],[["rotate(2deg)",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]]],"afterFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"reasons":["replaced","cancelled","cancelled"]}
+✔ Q8 legado · conserva BPM visible, límites y persistencia temporal de catálogo (1041.6684ms)
+✔ Q8 · Detener durante resume pendiente nunca programa una fuente (1485.0664ms)
+✔ Q8 · salida web real o error explícito cuando el motor carece de AudioContext (1050.7639ms)
+ℹ AudioContext y webkitAudioContext ausentes. Se verificó degradación, sin salida nativa.
+✔ Q8 · ocultar durante audio activo libera un wake lock tardío y no reinicia al volver (1066.7168ms)
+✔ Q5 · Atrás web vuelve al disparador del detector y conserva historial externo (1505.7553ms)
+✔ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (2469.1331ms)
+✔ Q5 · navegación rápida conserva búsqueda, foco, scroll y contexto de playlist (2430.4944ms)
+✔ Q5 · Android simulado registra Atrás una vez y entrega la raíz a minimizar (838.7518ms)
+ℹ tests 58
+ℹ suites 0
+ℹ pass 56
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 2
+ℹ todo 0
+ℹ duration_ms 53017.5237

@@ -1,0 +1,28 @@
+✖ revisión 2.3 · expandir confirma la altura final antes de animar solo transform (2225.6673ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3792.6914
+
+✖ failing tests:
+
+test at tests\studio.browser.cjs:1659:1
+✖ revisión 2.3 · expandir confirma la altura final antes de animar solo transform (2225.6673ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  591 !== 793
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\studio.browser.cjs:1672:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 591,
+    expected: 793,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

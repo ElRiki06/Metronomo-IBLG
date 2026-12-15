@@ -1,0 +1,213 @@
+diff --git a/www/ui/sheets.js b/www/ui/sheets.js
+--- a/www/ui/sheets.js
++++ b/www/ui/sheets.js
+@@ -202,11 +202,9 @@
+         snapBack(fromDrag);
+         return;
+       }
+-      var startHeight = panel.getBoundingClientRect ? panel.getBoundingClientRect().height : 0;
+-      var previousHeight = panel.style.height;
++      var startTop = panel.getBoundingClientRect().top;
+       function settle() {
+         if (current !== record) return;
+-        panel.style.height = previousHeight;
+         panel.style.transition = '';
+         panel.style.transform = '';
+         syncLevelControl();
+@@ -215,12 +213,16 @@
+         key: 'sheets', scope: 'sheet', variant: expanded ? 'open' : 'close', nodes: [panel],
+         commit: function () {
+           if (current !== record) return;
+-          if (startHeight > 0) panel.style.height = startHeight + 'px';
++          panel.style.transform = '';
+           panel.setAttribute('data-sheet-level', expanded ? 'expanded' : 'compact');
+           syncLevelControl();
+         },
+         animate: function (context) {
+           var frame = null, finished = false;
++          var offset = startTop - panel.getBoundingClientRect().top;
++          if (!offset) { context.done(); return; }
++          panel.style.transition = 'none';
++          panel.style.transform = 'translateY(' + offset + 'px)';
+           function cleanup() {
+             if (frame !== null) (root.cancelAnimationFrame || root.clearTimeout)(frame);
+             panel.removeEventListener('transitionend', onEnd);
+@@ -228,14 +230,13 @@
+             panel.style.transform = '';
+           }
+           function onEnd(event) {
+-            if (event.target !== panel || (event.propertyName !== 'height' && event.propertyName !== 'transform') || finished) return;
++            if (event.target !== panel || event.propertyName !== 'transform' || finished) return;
+             finished = true;
+             context.done();
+           }
+           frame = (root.requestAnimationFrame || function (callback) { return root.setTimeout(callback, 0); })(function () {
+             if (current !== record) return;
+-            panel.style.transition = 'height ' + context.duration + 'ms cubic-bezier(.2,.75,.2,1), transform ' + context.duration + 'ms cubic-bezier(.2,.75,.2,1)';
+-            panel.style.height = previousHeight;
++            panel.style.transition = 'transform ' + context.duration + 'ms cubic-bezier(.2,.75,.2,1)';
+             panel.style.transform = 'translateY(0)';
+           });
+           panel.addEventListener('transitionend', onEnd);
+@@ -598,6 +599,7 @@
+         replace: function (descriptor) {
+           if (current !== record || !record.active) return false;
+           descriptor = descriptor || {};
++          cancelDrag();
+           if (motion && typeof motion.cancel === 'function') motion.cancel('sheet', 'replaced');
+           if (panel && panel.style) { panel.style.height = ''; panel.style.transition = ''; panel.style.transform = ''; }
+           var triggerKey = record.triggerKey;
+@@ -671,7 +673,7 @@
+     }
+ 
+     function onNativeClose() {
+-      if (current && current.native) current.controller.dismiss('close');
++      if (current && current.native && !modal.open) current.controller.dismiss('close');
+     }
+ 
+     if (modal && modal.addEventListener) {
+diff --git a/www/css/sheets.css b/www/css/sheets.css
+--- a/www/css/sheets.css
++++ b/www/css/sheets.css
+@@ -1,6 +1,6 @@
+ /* Modal surfaces are native dialogs where available and use the same shell in legacy WebViews. */
+ dialog.modal {
+-  position: fixed; inset: 0; z-index: 50; display: block;
++  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: block;
+   width: 100%; height: 100%; max-width: none; max-height: none;
+   margin: 0; padding: 0; overflow: hidden; overscroll-behavior: contain; border: 0;
+   background: transparent; color: var(--tx);
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -1562,3 +1562,115 @@
+   assert.ok(menuHeight <= 844 * 0.60 + 1, JSON.stringify({ menuHeight }));
+   await page.keyboard.press('Escape');
+ });
++
++test('revisión 2.3 · close nativo tardío respeta la hoja reabierta', async t => {
++  const { page } = await openApp(t);
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="add-song"]').click();
++  const state = await page.evaluate(async () => {
++    const dialog = document.getElementById('modal');
++    const close = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
++    dialog.querySelector('[data-m="cancel"]').click();
++    document.querySelector('[data-action="add-song"]').click();
++    document.getElementById('f-title').value = 'Sucesor';
++    await close;
++    return { open: dialog.open, draft: document.getElementById('f-title')?.value };
++  });
++  assert.deepEqual(state, { open: true, draft: 'Sucesor' });
++  await page.evaluate(() => document.getElementById('modal').close());
++  await page.locator('#f-title').waitFor({ state: 'detached' });
++  await page.locator('[data-action="add-song"]:focus').waitFor();
++  assert.equal(await page.locator('#f-title').count(), 0);
++});
++
++test('revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior', async t => {
++  const { page } = await openApp(t);
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="song-menu"][data-id="luz"]').click();
++  const result = await page.evaluate(() => {
++    const handle = document.querySelector('[data-sheet-handle]');
++    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 50, clientY: 50 }));
++    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 300 }));
++    document.querySelector('[data-m="edit"]').click();
++    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 800 }));
++    const panel = document.getElementById('modal-card');
++    return { open: document.getElementById('modal').open, dragging: panel.classList.contains('sheet-dragging'),
++      draft: document.getElementById('f-title')?.value };
++  });
++  assert.deepEqual(result, { open: true, dragging: false, draft: sample.songs[0].title });
++});
++
++test('revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert', async t => {
++  const { page } = await openApp(t, { width: 568, height: 320 });
++  await page.route('**/css/sheets.css', async route => {
++    const response = await route.fetch();
++    await route.fulfill({ response, body: (await response.text()).replace(/\binset:\s*0\s*;/g, '') });
++  });
++  await page.reload();
++  await page.evaluate(() => {
++    HTMLDialogElement.prototype.showModal = undefined;
++    HTMLDialogElement.prototype.close = undefined;
++    delete HTMLElement.prototype.inert;
++    Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true });
++    Element.prototype.animate = undefined;
++  });
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="add-song"]').click();
++  assert.equal(await page.getByRole('dialog', { name: 'Nueva canción' }).count(), 1);
++  const rect = await page.locator('#modal').evaluate(node => {
++    const box = node.getBoundingClientRect();
++    return { top: box.top, left: box.left, right: box.right, bottom: box.bottom };
++  });
++  assert.deepEqual(rect, { top: 0, left: 0, right: 568, bottom: 320 });
++  await page.evaluate(() => document.querySelector('[data-tab="metro"]').focus());
++  assert.equal(await page.evaluate(() => document.getElementById('modal-card').contains(document.activeElement)), true);
++  await page.keyboard.press('Escape');
++  await page.locator('[data-action="add-song"]:focus').waitFor();
++});
++
++test('revisión 2.3 · teclado simulado y texto al 200% mantienen Detener, Cancelar y Guardar alcanzables', async t => {
++  const { page } = await openApp(t, { width: 320, height: 568 });
++  await page.evaluate(() => {
++    Object.defineProperty(window, 'visualViewport', { value: { scale: 1, height: 190, offsetTop: 30 }, configurable: true });
++    window.AudioContext = function () {
++      return { state: 'running', currentTime: 0,
++        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
++        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
++      };
++    };
++  });
++  await page.addStyleTag({ content: '#modal-card #modal-title {font-size:38px} #modal-card .btn, #modal-stop {font-size:28px}' });
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  await page.locator('#btn-play').click();
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="add-song"]').click();
++  const geometry = await page.evaluate(() => {
++    const panel = document.querySelector('#modal-card');
++    return ['#modal-stop', '[data-m="cancel"]', '[data-m="ok"]'].map(selector => {
++      const button = panel.querySelector(selector);
++      button.scrollIntoView({ block: 'nearest' });
++      const rect = button.getBoundingClientRect();
++      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
++      return { selector, reachable: rect.top >= 30 && rect.bottom <= 220 && button.contains(hit) };
++    });
++  });
++  assert.ok(geometry.every(button => button.reachable), JSON.stringify(geometry));
++});
++
++test('revisión 2.3 · expandir confirma la altura final antes de animar solo transform', async t => {
++  const { page } = await openApp(t, { width: 390, height: 844 }, false, false,
++    { prefs: { motion: { profile: 'full' } } });
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="add-song"]').click();
++  await page.waitForFunction(() => document.getElementById('modal-card').style.transform === '');
++  const expanded = await page.evaluate(async () => {
++    const panel = document.getElementById('modal-card');
++    panel.querySelector('[data-sheet-toggle]').click();
++    const initial = panel.offsetHeight;
++    await new Promise(requestAnimationFrame);
++    return { initial, height: panel.offsetHeight, transition: panel.style.transitionProperty };
++  });
++  assert.equal(expanded.initial, Math.round(844 * 0.94));
++  assert.equal(expanded.height, expanded.initial);
++  assert.equal(expanded.transition, 'transform');
++});
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -228,3 +228,11 @@
+ El WebKit usado es el ejecutable local ya instalado, revisión 2368, expuesto como 27.2 con Playwright 1.65.0; no se descargó otro navegador. Las simulaciones de fallback, orientación, reducción del sistema y teclado no acreditan WebView antiguo, teclado IME ni dispositivo físico. Android 7+, WebView real, Safari físico, TalkBack, VoiceOver, zoom y validación táctil/IME permanecen pendientes. Las capturas comparativas y el diff incremental revisable se entregan fuera del árbol del repositorio para conservar el alcance autorizado.
+ 
+ **2.3 queda En revisión independiente.** Revisión independiente, validación física y aceptación del propietario pendientes. Sin APK, staging, commit, push ni avance a 3.1.
++
++### Revisión independiente de 2.3 · 2026-12-14
++
++Dictamen favorable para el corte web de escritorio. Las reproducciones confirmaron cuatro defectos de la entrega de Luna. Se preserva la hoja nueva ante close nativo tardío, se cancela el arrastre al reemplazar, se ancla el fallback sin inset y la expansión aplica primero la altura final y anima solo transform.
++
++Q0, Q5, Q6 y Q13, con regresiones Q2, Q8 y Q15 · 89 unitarios, 74 aprobados en Chromium con MP3 sintético y 72 en WebKit Windows con dos omisiones (arrastre CDP y MP3). Cero fallos en las matrices finales. Las cinco pruebas focalizadas se repitieron en ambos motores tras sincronizar la aserción con el cierre nativo. [Informe, rojo/verde y resultados](evidence/2.3/review.md) · [Diff respecto a Luna](evidence/2.3/review-delta.patch).
++
++Pendientes Android 7 y actual, WebView y Safari físicos, TalkBack, VoiceOver, IME, zoom, giro y tacto. La aceptación del propietario sigue pendiente. Sin avance a 3.1.

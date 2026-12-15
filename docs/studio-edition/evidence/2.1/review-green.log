@@ -1,0 +1,21 @@
+✔ musical · catálogo temporal, TAP monotónico y aparición exacta (35.3191ms)
+✔ stop con sesión esperada obsoleta invalida resume y el reinicio crea un solo reloj (77.0541ms)
+✔ resume rechazado genera DEVICE y deja el motor sin trabajo (17.8576ms)
+✔ frontera, mute visual, clic classic e instante vencido sin ráfaga (20.1334ms)
+✔ duplicar un Stop admitido no cancela un inicio posterior (14.3042ms)
+✔ un retraso conserva la fase anterior hasta la primera frontera futura (23.0006ms)
+✔ A1 solo aplica la última configuración admitida y conserva Stop ante un error tardío (13.8039ms)
+✔ Start repetido conserva la revisión, la aplicación original y el primer Beat (9.1ms)
+✔ Start repetido durante resume comparte el arranque y solo confirma la aplicación original (11.9994ms)
+✔ Start redundante no adelanta appliedSeq por encima de un Configure pendiente (18.0047ms)
+✔ tras perder pulsos, el cambio de compás conserva el índice del compás anterior (14.7644ms)
+✔ interrupción del contexto limpia el trabajo y exige un nuevo Start explícito (13.3655ms)
+✔ teardown con resume pendiente cierra su contexto e invalida una resolución tardía (17.7714ms)
+ℹ tests 13
+ℹ suites 0
+ℹ pass 13
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 647.6541

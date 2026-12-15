@@ -1,0 +1,34 @@
+✖ Q5 · Atrás web vuelve al disparador del detector y conserva historial externo (3713.9509ms)
+✖ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (3473.3418ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 8194.6298
+
+✖ failing tests:
+
+test at ..\..\..\.codex\visualizations\2026\12\14\01a272a9-5fd8-70e3-b8a2-545de95d2eda\2.2-red\tests\studio.browser.cjs:1041:1
+✖ Q5 · Atrás web vuelve al disparador del detector y conserva historial externo (3713.9509ms)
+  locator.waitFor: Timeout 2500ms exceeded.
+  Call log:
+  [2m  - waiting for locator('[data-action="open-detect"]:focus') to be visible[22m
+  
+      at TestContext.<anonymous> (C:\Users\joser\.codex\visualizations\2026\12\14\01a272a9-5fd8-70e3-b8a2-545de95d2eda\2.2-red\tests\studio.browser.cjs:1049:59) {
+    name: 'TimeoutError',
+    log: [ `  - waiting for locator('[data-action="open-detect"]:focus') to be visible` ]
+  }
+
+test at ..\..\..\.codex\visualizations\2026\12\14\01a272a9-5fd8-70e3-b8a2-545de95d2eda\2.2-red\tests\studio.browser.cjs:1054:1
+✖ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (3473.3418ms)
+  locator.waitFor: Timeout 2500ms exceeded.
+  Call log:
+  [2m  - waiting for locator('#compact-transport') to be visible[22m
+  
+      at TestContext.<anonymous> (C:\Users\joser\.codex\visualizations\2026\12\14\01a272a9-5fd8-70e3-b8a2-545de95d2eda\2.2-red\tests\studio.browser.cjs:1067:44) {
+    name: 'TimeoutError',
+    log: [ "  - waiting for locator('#compact-transport') to be visible" ]
+  }

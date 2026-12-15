@@ -14,7 +14,6 @@ var Y = window.YoutubeBpm;
   var reader = null;
   var decodeContext = null;
   var requestSeq = 0;
-  var triggerEl = null;
 var analysisTimer = null;
 var analyzedSeconds = 0;
 var analyzedWholeTrack = false;
@@ -61,35 +60,15 @@ if (Y && Y.init) Y.init();
 
   function isCurrent(req) { return req === requestSeq && state === 'analyzing'; }
 
-  function open() {
-    if (!els.section) return;
-    if (document.activeElement && document.activeElement !== document.body) triggerEl = document.activeElement;
-    resetAll();
-    window.SetlistTempo.showTab('detect');
-    document.title = 'Detector de BPM · Setlist Tempo';
-    setTimeout(function () { if (els.title) els.title.focus(); }, 0);
+  function open(trigger) {
+    if (els.section) window.SetlistTempo.showTab('detect', trigger);
   }
 
   function close() {
-    if (!els.section) return;
-    var previous = triggerEl;
-    triggerEl = null;
-    window.SetlistTempo.showTab('metro');
-    document.title = 'Setlist Tempo';
-    setTimeout(function () {
-      if (previous && document.body.contains(previous) && typeof previous.focus === 'function') {
-        previous.focus();
-      } else {
-        var entry = document.querySelector('[data-action="open-detect"]');
-        if (entry) entry.focus();
-      }
-    }, 30);
+    if (els.section && els.section.classList.contains('active')) window.SetlistTempo.back();
   }
 
-  function onLeave() {
-    resetAll();
-    document.title = 'Setlist Tempo';
-  }
+  function onLeave() { resetAll(); }
 
   function resetAll() {
 if (Y && Y.reset) Y.reset();
@@ -210,7 +189,7 @@ function onSectionClick(event) {
     var action = findAction(event.target);
     if (!action) return;
     if (action === 'detect-analyze') { startAnalysis(); return; }
-if (action === 'detect-source-file') { setSource('file'); if (els.file) setTimeout(function () { els.file.focus(); }, 0); return; }
+if (action === 'detect-source-file') { setSource('file'); if (els.file) els.file.focus(); return; }
     if (action === 'detect-cancel') { cancelAnalysis(); return; }
     if (action === 'detect-another') { startAnother(); return; }
     if (action === 'detect-half') { adjustCurrent(0.5); return; }

@@ -1,0 +1,25 @@
+✖ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (1526.2458ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2212.5694
+
+✖ failing tests:
+
+test at tests\studio.browser.cjs:1060:1
+✖ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (1526.2458ms)
+  AssertionError [ERR_ASSERTION]: [{"label":"Tempo libre\n          100 BPMEn reproducción","right":164.703125,"bottom":441.21875,"width":149,"scrollWidth":176,"fits":false},{"label":"Detener","right":304,"bottom":407.71875,"width":137,"scrollWidth":137,"fits":true},{"label":"Metrónomo","right":112,"bottom":552,"width":96,"scrollWidth":96,"fits":true},{"label":"Biblioteca","right":208,"bottom":552,"width":96,"scrollWidth":96,"fits":true},{"label":"Playlists","right":304,"bottom":552,"width":96,"scrollWidth":96,"fits":true}]
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\studio.browser.cjs:1102:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }

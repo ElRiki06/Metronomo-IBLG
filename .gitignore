@@ -49,3 +49,8 @@ key.properties
 /.playwright-cli/
 *.log
 npm-debug.log*
+
+# Evidencia enlazada desde los informes de Studio Edition
+!/docs/studio-edition/evidence/2.1/*.log
+!/docs/studio-edition/evidence/2.2/*.log
+!/docs/studio-edition/evidence/2.3/*.log

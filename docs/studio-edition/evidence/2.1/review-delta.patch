@@ -1,0 +1,234 @@
+diff --git a/www/audio/playback.js b/www/audio/playback.js
+--- a/www/audio/playback.js
++++ b/www/audio/playback.js
+@@ -97,10 +97,7 @@
+       });
+       if (request.kind === 'stop') stop(request);
+       else if (request.kind === 'start') {
+-        if (state.status === 'starting') return reply(true);
+-        if (state.status === 'playing') {
+-          publish({ appliedSeq: request.seq, clientId: request.clientId });
+-        } else start(request);
++        if (state.status !== 'starting' && state.status !== 'playing') start(request);
+       } else if (state.status === 'starting' || state.status === 'playing') {
+         if (pending && pending.resetBeat && request.context.catalogBpm) request.resetBeat = true;
+         pending = request;
+diff --git a/www/audio/web.js b/www/audio/web.js
+--- a/www/audio/web.js
++++ b/www/audio/web.js
+@@ -70,7 +70,7 @@
+           var previousInterval = 60 / previous.bpm;
+           var missed = Math.floor((now - run.next) / previousInterval) + 1;
+           run.next += missed * previousInterval;
+-          run.index += missed;
++          run.index = (run.index + missed) % previous.beats;
+           run.ordinal += missed;
+         }
+         if (run.next >= now + 0.12) return;
+diff --git a/tests/2-1.test.js b/tests/2-1.test.js
+--- a/tests/2-1.test.js
++++ b/tests/2-1.test.js
+@@ -14,6 +14,7 @@
+ 
+ function bench(suspended = false) {
+   const timers = new Map(), frames = new Map(), sources = [], resumes = [];
++  const closedContexts = [];
+   let token = 0, context;
+   const put = (map, callback) => { const id = ++token; map.set(id, callback); return id; };
+   function gain() {
+@@ -28,6 +29,11 @@
+       this.resume = () => new Promise((resolve, reject) => resumes.push({
+         resolve: () => { this.state = 'running'; resolve(); }, reject
+       }));
++      this.close = () => {
++        this.state = 'closed';
++        closedContexts.push(this);
++        return Promise.resolve();
++      };
+       this.createGain = gain;
+       this.createOscillator = () => {
+         const node = { frequency: {}, connect() {}, disconnect() { this.disconnected = true; },
+@@ -52,7 +58,8 @@
+     return transport.send({ v: 1, clientId: 'test', seq: ++seq, expectedEngineId: state.engineId,
+       expectedSession: state.session, kind, config, context: song, ...changes });
+   }
+-  return { transport, command, config, timers, frames, resumes, sources, beats,
++  return { transport, command, config, timers, frames, resumes, sources, beats, closedContexts,
++    setAudioState(state) { context.state = state; },
+     tick(time) { context.currentTime = time; for (const fn of timers.values()) fn(); },
+     draw(time) { context.currentTime = time; for (const [id, fn] of [...frames]) { frames.delete(id); fn(); } } };
+ }
+@@ -180,3 +187,101 @@
+   assert.equal(b.sources.length, 1);
+   await b.command('stop');
+ });
++
++test('Start repetido conserva la revisión, la aplicación original y el primer Beat', async () => {
++  const b = bench();
++  const first = await b.command('start');
++  const repeated = await b.command('start', { config: { ...b.config, bpm: 180 } });
++  b.draw(0.08);
++  assert.equal(b.sources.length, 1);
++  assert.equal(b.beats.length, 1);
++  assert.equal(b.beats[0].ordinal, 0);
++  assert.equal(repeated.accepted, true);
++  assert.equal(repeated.snapshot.revision, first.snapshot.revision);
++  assert.equal(repeated.snapshot.appliedSeq, 1);
++  assert.equal(repeated.snapshot.config.bpm, 120);
++  await b.command('stop');
++});
++
++test('Start repetido durante resume comparte el arranque y solo confirma la aplicación original', async () => {
++  const b = bench(true);
++  const first = await b.command('start');
++  const repeated = await b.command('start', { config: { ...b.config, bpm: 180 } });
++  assert.equal(repeated.accepted, true);
++  assert.equal(repeated.snapshot.revision, first.snapshot.revision);
++  assert.equal(repeated.snapshot.appliedSeq, undefined);
++  assert.equal(b.resumes.length, 1);
++  b.resumes[0].resolve();
++  await new Promise(setImmediate);
++  const applied = await b.transport.snapshot();
++  assert.equal(applied.appliedSeq, 1);
++  assert.equal(applied.config.bpm, 120);
++  b.draw(0.08);
++  assert.equal(b.beats.length, 1);
++  await b.command('stop');
++});
++
++test('Start redundante no adelanta appliedSeq por encima de un Configure pendiente', async () => {
++  const b = bench();
++  await b.command('start');
++  await b.command('configure', { config: { ...b.config, bpm: 180 } });
++  const repeated = await b.command('start');
++  b.tick(0.49);
++  const applied = await b.transport.snapshot();
++  assert.equal(repeated.snapshot.appliedSeq, 1);
++  assert.equal(applied.appliedSeq, 2);
++  assert.equal(applied.config.bpm, 180);
++  await b.command('stop');
++});
++
++test('tras perder pulsos, el cambio de compás conserva el índice del compás anterior', async () => {
++  const b = bench();
++  await b.command('start');
++  await b.command('configure', { config: { ...b.config, beats: 3, accentMask: '100' } });
++  b.tick(3.49);
++  b.draw(3.58);
++  assert.equal(b.sources.length, 2);
++  assert.equal(b.beats.length, 1);
++  assert.equal(b.beats[0].ordinal, 7);
++  assert.equal(b.beats[0].index, 0);
++  assert.equal(b.sources[1].frequency.value, 1500);
++  await b.command('stop');
++});
++
++test('interrupción del contexto limpia el trabajo y exige un nuevo Start explícito', async () => {
++  const b = bench();
++  await b.command('start');
++  b.setAudioState('interrupted');
++  b.tick(0.04);
++  assert.equal((await b.transport.snapshot()).status, 'interrupted');
++  assert.equal(b.sources[0].stopAt, 0.04);
++  assert.equal(b.sources[0].disconnected, true);
++  assert.equal(b.timers.size + b.frames.size, 0);
++  b.setAudioState('running');
++  b.tick(0.20);
++  b.draw(0.20);
++  assert.equal(b.beats.length, 0);
++  assert.equal(b.sources.length, 1);
++  await b.command('start');
++  assert.equal((await b.transport.snapshot()).status, 'playing');
++  assert.equal(b.sources.length, 2);
++  await b.command('stop');
++});
++
++test('teardown con resume pendiente cierra su contexto e invalida una resolución tardía', async () => {
++  const b = bench(true);
++  await b.command('start');
++  b.transport.dispose();
++  b.resumes[0].resolve();
++  await new Promise(setImmediate);
++  assert.equal(b.closedContexts.length, 1);
++  assert.equal((await b.transport.snapshot()).status, 'idle');
++  assert.equal(b.sources.length + b.timers.size + b.frames.size, 0);
++  await b.command('start');
++  b.resumes[1].resolve();
++  await new Promise(setImmediate);
++  assert.equal((await b.transport.snapshot()).status, 'playing');
++  assert.equal(b.sources.length, 1);
++  b.transport.dispose();
++  assert.equal(b.closedContexts.length, 2);
++});
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -987,3 +987,53 @@
+   assert.match(await play.textContent(), /Iniciar/);
+   assert.deepEqual(externalRequests, []);
+ });
++
++test('Q8 · ocultar durante audio activo libera un wake lock tardío y no reinicia al volver', async t => {
++  const { page } = await openApp(t);
++  await page.evaluate(() => {
++    let hidden = false;
++    window.q8Lifecycle = { starts: 0, stops: 0, releases: 0, closes: 0 };
++    const counts = window.q8Lifecycle;
++    window.AudioContext = function () {
++      return {
++        state: 'running', currentTime: 0,
++        close() { counts.closes++; return Promise.resolve(); },
++        createGain() {
++          return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
++            connect() {}, disconnect() {} };
++        },
++        createOscillator() {
++          return { frequency: {}, connect() {}, disconnect() {},
++            start() { counts.starts++; }, stop(at) { if (at === 0) counts.stops++; } };
++        }
++      };
++    };
++    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
++      request: () => new Promise(resolve => {
++        window.q8ResolveWake = () => resolve({
++          release() { counts.releases++; return Promise.resolve(); }
++        });
++      })
++    } });
++    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
++    window.q8Visibility = value => {
++      hidden = value;
++      document.dispatchEvent(new Event('visibilitychange'));
++    };
++  });
++  const play = page.locator('#btn-play');
++  await play.click();
++  assert.match(await play.textContent(), /Parar/);
++  await page.evaluate(async () => {
++    window.q8Visibility(true);
++    window.q8ResolveWake();
++    await Promise.resolve();
++    window.q8Visibility(false);
++    window.dispatchEvent(new Event('pagehide'));
++  });
++  assert.match(await play.textContent(), /Iniciar/);
++  assert.equal(await page.locator('#beats .dot.on').count(), 0);
++  assert.deepEqual(await page.evaluate(() => window.q8Lifecycle), {
++    starts: 1, stops: 1, releases: 1, closes: 1
++  });
++});
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -191,3 +191,11 @@
+ Q0/Q2/Q8 · 72 unitarios descubiertos, 29 por npm en copia aislada, 53 pruebas Chromium y 51 WebKit Windows con dos omisiones del banco. WebKit comprobó degradación y cancelación simulada; el corte local carece de AudioContext. La escucha, latencia física, Android 7 y Safari físico siguen pendientes. [Resultados, rojo y verde, y límites](evidence/2.1/README.md).
+ 
+ **2.1 En revisión independiente.** Sin aceptación definitiva, avance a 2.2, staging, commit ni push.
++
++### Revisión independiente de 2.1 · 2026-12-14
++
++Dictamen favorable para el corte web de escritorio verificado. Start redundante conserva revisión y appliedSeq durante resume y reproducción, y mantiene el primer Beat. El avance por pulsos vencidos normaliza el índice con el compás anterior antes de aplicar el nuevo. Las tres regresiones dieron rojo sobre la entrega y verde tras las correcciones acotadas.
++
++Q0/Q2/Q8 · 78 unitarios, 54 casos Chromium y 52 aprobados en WebKit Windows, cero fallos y dos omisiones en WebKit (arrastre CDP y MP3 sintético). Chromium ejercitó Web Audio real. En WebKit se verificaron la degradación explícita y los casos de ciclo de vida con adaptadores. La matriz, los resultados rojo/verde y el [diff de revisión](evidence/2.1/review-delta.patch) se detallan en el [dictamen](evidence/2.1/review.md).
++
++2.1 queda con revisión técnica de escritorio completada. Quedan pendientes la escucha, latencia y recuperación físicas en Android/WebView y Safari, y la aceptación del propietario. Sin avance a 2.2.

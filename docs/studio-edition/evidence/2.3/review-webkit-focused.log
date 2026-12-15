@@ -1,0 +1,13 @@
+✔ revisión 2.3 · close nativo tardío respeta la hoja reabierta (1847.1859ms)
+✔ revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior (1548.8788ms)
+✔ revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert (1584.9834ms)
+✔ revisión 2.3 · teclado simulado y texto al 200% mantienen Detener, Cancelar y Guardar alcanzables (1568.1384ms)
+✔ revisión 2.3 · expandir confirma la altura final antes de animar solo transform (2068.6979ms)
+ℹ tests 5
+ℹ suites 0
+ℹ pass 5
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9438.604

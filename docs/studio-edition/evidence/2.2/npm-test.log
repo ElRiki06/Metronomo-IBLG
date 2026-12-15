@@ -1,0 +1,46 @@
+
+> setlist-tempo@1.0.0 test
+> npm run prepare:essentia && node --test tests/analysis.test.js tests/essentia.test.js tests/youtube-url.test.js tests/main-page.test.js
+
+
+> setlist-tempo@1.0.0 prepare:essentia
+> node scripts/prepare-essentia.mjs
+
+Essentia.js preparado en www/vendor/essentia (4 archivos).
+✔ validateFile rechaza archivos vacíos, grandes y que no son MP3 (2.6036ms)
+✔ validateDuration acepta hasta 5 minutos y rechaza duraciones inválidas (1.847ms)
+✔ mixChannels convierte estéreo a mono y conserva mono (2.9936ms)
+✔ isValidBpm y adjustBpm respetan el rango del metrónomo (0.5307ms)
+✔ el BPM mostrado y ajustado siempre es un número entero (0.4375ms)
+✔ hasPulseEvidence rechaza resultados inválidos o sin evidencia (0.3097ms)
+✔ findAnalysisStart ignora una intro silenciosa y elige el tramo con más energía (2.4226ms)
+✔ findAnalysisStart empieza en cero si la canción cabe entera en la ventana (0.3999ms)
+✔ findAnalysisStart descarta canciones sin señal (0.7207ms)
+✔ mixChannels puede mezclar solo un fragmento (1.1448ms)
+✔ extractAnalysisWindow devuelve solo el fragmento elegido en mono (2.4019ms)
+✔ extractAnalysisWindow respeta el tope de muestras del Worker (152.4739ms)
+✔ extractAnalysisWindow devuelve null cuando no hay señal (0.349ms)
+✔ el análisis tiene un plazo máximo de 30 segundos (0.9936ms)
+✔ los activos empaquetados de Essentia y su licencia existen (5.6994ms)
+✔ RhythmExtractor2013 detecta señales de referencia a 90, 120 y 150 BPM (2341.2906ms)
+✔ el silencio no produce evidencia de pulso válida (392.0212ms)
+✔ el fragmento con más energía conserva el pulso aunque la canción empiece en silencio (672.5056ms)
+✔ la pagina principal enlaza a la descarga de musica al final (2.4341ms)
+✔ acepta los formatos documentados y normaliza al ID de 11 caracteres (5.9381ms)
+✔ ignora parámetros extra y fragmentos (4.2099ms)
+✔ acepta IDs con guion y guion bajo (0.3681ms)
+✔ rechaza entradas vacías y esquemas peligrosos (0.5046ms)
+✔ rechaza dominios que no son exactamente YouTube (0.3432ms)
+✔ rechaza playlist sin video y parámetros v múltiples o vacíos (0.9093ms)
+✔ rechaza IDs de longitud incorrecta o con caracteres inválidos (0.4845ms)
+✔ rechaza credenciales, puertos y rutas que no son de video (0.8691ms)
+✔ rechaza URLs demasiado largas (0.3773ms)
+✔ el parser expone el regex del ID (0.4126ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3687.8304

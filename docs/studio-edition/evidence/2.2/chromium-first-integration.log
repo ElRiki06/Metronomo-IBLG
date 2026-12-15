@@ -1,0 +1,148 @@
+✔ guardar desde Biblioteca devuelve el foco al botón de la canción renderizada (946.7834ms)
+✔ eliminar desde Biblioteca devuelve el foco a una acción disponible (537.43ms)
+✔ el selector filtrado encierra el foco aunque todas las canciones estén ocultas (573.1413ms)
+✔ crear, renombrar y escribir el nombre de una copia admiten nombres repetidos (812.8161ms)
+✔ Deshacer no recupera una canción eliminada de Biblioteca y reimportada con el mismo ID (1086.0307ms)
+✔ Deshacer restaura una aparición repetida de un respaldo anterior (805.1521ms)
+✔ Deshacer mantiene la posición cuando la canción siguiente aparece más de una vez (569.9077ms)
+✔ los modales de BPM, canción y respaldo recuperan el control que los abrió (876.6205ms)
+✔ índice y detalle vacíos ofrecen una acción única y regreso desde Biblioteca (865.359ms)
+✔ las tarjetas abren con teclado y el detalle distingue la canción cargada (487.2658ms)
+✔ la canción cargada desde Biblioteca también se reconoce dentro de la playlist (549.4959ms)
+✔ el selector conserva selecciones entre filtros, no duplica y cancela sin guardar (962.1773ms)
+✖ cada copia tiene nombre único, identificador propio y referencias independientes (569.2816ms)
+✔ flechas y arrastre actualizan el orden persistido y cancelar revierte la vista previa (1860.4897ms)
+✖ importar un respaldo aditivo conserva el detalle, el scroll, Deshacer y la canción cargada (1009.5225ms)
+✖ retirar y deshacer conservan la biblioteca, la posición y el contexto activo (2528.3162ms)
+✔ restaura el scroll desde el metrónomo y al cerrar el selector (728.2132ms)
+✔ el índice restaura su scroll y Deshacer queda asociado a la playlist de origen (942.3393ms)
+✔ Deshacer valida que la canción y la playlist todavía existen (992.788ms)
+✔ un respaldo v1 conserva su forma, orden y texto literal al importar y exportar (782.5887ms)
+✔ el diálogo contiene el foco y el selector cabe a cinco anchos móviles y en tablet (2344.3756ms)
+✔ el arrastre táctil desplaza la lista larga y touchCancel conserva el orden (1635.1495ms)
+✔ la ruta de Touch Events reordena cuando Pointer Events no existe (463.1471ms)
+✔ YouTube carga el tempo de catálogo sin modificar el respaldo (2165.7251ms)
+✔ el detector analiza el MP3 de prueba y permite aplicar el resultado (1892.8029ms)
+✔ captura las pantallas de referencia del estado heredado (1359.4459ms)
+✔ el shell renderiza Black & Mint y Nunito local en los tres pesos aprobados (1430.8371ms)
+✔ el helper crea iconos Lucide con color heredado y nombre accesible contextual (866.2683ms)
+✔ la carga sin fuentes conserva el fallback local del sistema (824.9282ms)
+✔ la app sigue utilizable si el helper Lucide opcional no carga (795.4659ms)
+✔ el foco de teclado queda visible en un control nativo (790.1166ms)
+✔ los pasos del metrónomo siguen siendo legibles mientras se pulsan (961.3045ms)
+ℹ .step:not(.edit) pressed: 8.59:1
+ℹ .step.edit pressed: 8.59:1
+✔ contraste de transporte, pulsos, estado de navegación, bordes y foco (808.9738ms)
+ℹ play text: 12.53:1
+ℹ stop text: 7.12:1
+ℹ stop surface: 7.12:1
+ℹ tap pulse text: 12.53:1
+ℹ beat fill: 12.80:1
+ℹ first beat fill: 10.34:1
+ℹ navigation active text: 11.46:1
+ℹ navigation default text: 7.86:1
+ℹ step functional border: 8.59:1
+ℹ select functional border: 8.59:1
+ℹ step focus ring: 15.51:1
+✔ Q15 conserva el área musical y verifica la geometría de la cápsula (838.7922ms)
+✔ Q15 registra objetivos heredados de Metro y Biblioteca (834.4581ms)
+✔ a 320px el título largo del metrónomo conserva el texto y su elipsis heredada (986.1409ms)
+✔ las opciones de Metro no invaden el borde con texto CSS duplicado (804.427ms)
+✔ cuota al guardar una canción conserva el formulario y permite reintentar (1038.0955ms)
+✔ un arrastre rechazado restaura el DOM y permite reordenar después (1515.2931ms)
+✖ retirar, Deshacer, duplicar y eliminar conservan su estado y permiten reintentar tras cuota (1363.3284ms)
+✔ otra pestaña reconcilia preferencias y notifica una revisión sin reescribir (1058.2151ms)
+✔ guardar inmediatamente combina el tempo pendiente con el respaldo y excluye BPM temporal (1128.8235ms)
+✔ cuota durante importación y flush conserva el borrador y reintenta sobre el último catálogo (983.9991ms)
+✔ una edición externa se lee si está limpio y bloquea mezcla con un borrador abierto (1781.0338ms)
+✔ JSON corrupto permanece intacto y se puede recuperar desde Respaldo (1166.2771ms)
+✔ los colores y las repeticiones sobreviven al duplicar y al respaldo, al margen de preferencias (1285.7712ms)
+✔ motion y feedback se enlazan localmente y reaccionan a preferencias y reducción del sistema (1400.9448ms)
+✔ el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms (944.5516ms)
+✔ la rueda no emite hápticos al intentar sobrepasar 30 o 300 BPM (911.4697ms)
+✔ FLIP reemplaza antes de medir y restaura estilos CSSOM al cancelar antes y después de rAF (730.1801ms)
+ℹ {"firstOrder":["rect","rect","rect","rect","flush"],"original":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFirst":[[["translate(-25.125px, 0px)",""],["none",""]],[["translate(-25.125px, 0px) rotate(2deg)",""],["none",""]]],"duringSecond":[[["translate(-50.25px, 0px)",""],["none",""]],[["translate(-50.25px, 0px) rotate(2deg)",""],["none",""]]],"staleCancel":false,"beforeFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFrame":[[["none",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]],[["rotate(2deg)",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]]],"afterFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"reasons":["replaced","cancelled","cancelled"]}
+✔ Q8 legado · conserva BPM visible, límites y persistencia temporal de catálogo (747.1731ms)
+✔ Q8 · Detener durante resume pendiente nunca programa una fuente (1004.4546ms)
+✔ Q8 · salida web real o error explícito cuando el motor carece de AudioContext (1876.1289ms)
+✔ Q8 · ocultar durante audio activo libera un wake lock tardío y no reinicia al volver (824.7791ms)
+✔ Q5 · Atrás web vuelve al disparador del detector y conserva historial externo (950.0616ms)
+✔ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (1300.0184ms)
+ℹ tests 56
+ℹ suites 0
+ℹ pass 52
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34080.9025
+
+✖ failing tests:
+
+test at tests\playlists.browser.cjs:282:1
+✖ cada copia tiene nombre único, identificador propio y referencias independientes (569.2816ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'Ensayo de viernes'
+  - 'Ensayo de viernes (copia)'
+                      ^
+  
+      at duplicate (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\playlists.browser.cjs:290:12)
+      at async TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\playlists.browser.cjs:292:3)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'Ensayo de viernes',
+    expected: 'Ensayo de viernes (copia)',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\playlists.browser.cjs:352:1
+✖ importar un respaldo aditivo conserva el detalle, el scroll, Deshacer y la canción cargada (1009.5225ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  72 !== 500
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\playlists.browser.cjs:373:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 72,
+    expected: 500,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\playlists.browser.cjs:381:1
+✖ retirar y deshacer conservan la biblioteca, la posición y el contexto activo (2528.3162ms)
+  locator.textContent: Timeout 1600ms exceeded.
+  Call log:
+  [2m  - waiting for locator('#now-title')[22m
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\playlists.browser.cjs:398:49) {
+    name: 'TimeoutError',
+    log: [ "  - waiting for locator('#now-title')" ]
+  }
+
+test at tests\studio.browser.cjs:551:1
+✖ retirar, Deshacer, duplicar y eliminar conservan su estado y permiten reintentar tras cuota (1363.3284ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+  
+  + 'Ensayo de viernes'
+  - 'Copia sintética'
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\studio.browser.cjs:591:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 'Ensayo de viernes',
+    expected: 'Copia sintética',
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

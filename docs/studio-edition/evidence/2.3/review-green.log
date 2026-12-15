@@ -1,0 +1,11 @@
+✔ revisión 2.3 · close nativo tardío respeta la hoja reabierta (1233.9293ms)
+✔ revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior (945.7202ms)
+✔ revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert (1140.8205ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4127.1516

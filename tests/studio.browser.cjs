@@ -54,8 +54,9 @@ before(async () => {
       return;
     }
     try {
-      const body = await readFile(filename);
-      response.writeHead(200, { 'Content-Type': mime[path.extname(filename)] || 'application/octet-stream' }).end(body);
+      const requested = path.extname(pathname) ? filename : path.join(root, 'index.html');
+      const body = await readFile(requested);
+      response.writeHead(200, { 'Content-Type': mime[path.extname(requested)] || 'application/octet-stream' }).end(body);
     } catch {
       response.writeHead(404).end();
     }
@@ -357,7 +358,7 @@ test('contraste de transporte, pulsos, estado de navegación, bordes y foco', as
   }
 });
 
-test('los viewports Q15 mantienen las dimensiones de estructura del corte anterior', async t => {
+test('Q15 conserva el área musical y verifica la geometría de la cápsula', async t => {
   const { page } = await openApp(t);
   const observed = [];
   for (const viewport of viewportSet) {
@@ -387,10 +388,12 @@ test('los viewports Q15 mantienen las dimensiones de estructura del corte anteri
     for (let index = 0; index < baseline.length; index++) {
       assert.deepEqual(observed[index].viewport, baseline[index].viewport);
       for (const selector of Object.keys(baseline[index]).filter(key => key.startsWith('#') || key.startsWith('.'))) {
+        if (selector === '#nav') continue; // Capsule dimensions are measured independently.
         const before = baseline[index][selector];
         const after = observed[index][selector];
         assert.ok(after, `${selector} remains present at ${JSON.stringify(viewportSet[index])}`);
         for (const key of ['x', 'y', 'width', 'height']) {
+          if (selector === '#main' && key === 'height') continue; // The dock reserves additional flow space.
           if (selector === '.view.active' && key === 'height') {
             const delta = Number((after[key] - before[key]).toFixed(2));
             if (Math.abs(delta) > 2) {
@@ -907,4 +910,767 @@ test('FLIP reemplaza antes de medir y restaura estilos CSSOM al cancelar antes y
   assert.match(result.duringFrame[0][1][0], /transform/);
   assert.deepEqual(result.afterFrame, result.original);
   assert.deepEqual(result.reasons, ['replaced', 'cancelled', 'cancelled']);
+});
+
+test('Q8 legado · conserva BPM visible, límites y persistencia temporal de catálogo', async t => {
+  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
+  await page.evaluate(() => SetlistTempo.setBpm(12));
+  assert.equal(await page.locator('#bpm-val').textContent(), '30');
+  await page.evaluate(() => SetlistTempo.setBpm(430));
+  assert.equal(await page.locator('#bpm-val').textContent(), '300');
+  assert.equal(await page.evaluate(() => SetlistTempo.applyCatalogBpm(142)), true);
+  await page.evaluate(() => {
+    SetlistTempo.setBpm(143);
+    window.dispatchEvent(new Event('pagehide'));
+  });
+  assert.equal(await page.locator('#bpm-val').textContent(), '143');
+  assert.equal(JSON.parse(await readRaw(page)).bpm, 300);
+});
+
+test('Q8 · Detener durante resume pendiente nunca programa una fuente', async t => {
+  const { page } = await openApp(t);
+  await page.evaluate(() => {
+    window.q8Starts = 0;
+    window.q8Release = null;
+    window.AudioContext = function () {
+      const ctx = { currentTime: 0 };
+      Object.defineProperty(ctx, 'state', { get: () => window.q8Release ? 'running' : 'suspended' });
+      ctx.resume = () => new Promise(resolve => {
+        window.q8Finish = () => { window.q8Release = true; resolve(); };
+      });
+      ctx.createGain = () => ({
+        gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        connect() {}, disconnect() {}
+      });
+      ctx.createOscillator = () => {
+        window.q8Starts++;
+        return { frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} };
+      };
+      return ctx;
+    };
+  });
+  const play = page.locator('#btn-play');
+  await play.click();
+  assert.match(await play.textContent(), /Parar/);
+  await play.click();
+  await page.evaluate(() => window.q8Finish());
+  await page.waitForTimeout(160);
+  assert.match(await play.textContent(), /Iniciar/);
+  assert.equal(await page.evaluate(() => window.q8Starts), 0, 'resume pendiente no debe crear clics');
+});
+
+test('Q8 · salida web real o error explícito cuando el motor carece de AudioContext', async t => {
+  const { page, externalRequests } = await openApp(t);
+  const play = page.locator('#btn-play');
+  if (!await page.evaluate(() => !!(window.AudioContext || window.webkitAudioContext))) {
+    await play.click();
+    assert.match(await page.locator('#toast').textContent(), /No se pudo iniciar/);
+    assert.match(await play.textContent(), /Iniciar/);
+    assert.equal(await page.locator('#beats .dot.on').count(), 0);
+    t.diagnostic('AudioContext y webkitAudioContext ausentes. Se verificó degradación, sin salida nativa.');
+    return;
+  }
+  await page.locator('#chk-sound').uncheck();
+  await play.click();
+  await page.locator('#beats .dot.on').waitFor();
+  await play.click();
+  await play.click();
+  await page.locator('#sel-beats').selectOption('3');
+  await page.evaluate(() => SetlistTempo.setBpm(300));
+  assert.equal(await page.locator('#beats .dot').count(), 3);
+  await page.locator('#beats .dot.on').waitFor();
+  assert.match(await play.textContent(), /Parar/);
+  await play.click();
+  await page.locator('#chk-sound').check();
+  await play.click();
+  await page.locator('#beats .dot.on').waitFor();
+  await play.click();
+  await page.waitForTimeout(240);
+  assert.equal(await page.locator('#beats .dot.on').count(), 0);
+  assert.match(await play.textContent(), /Iniciar/);
+  assert.deepEqual(externalRequests, []);
+});
+
+test('Q8 · ocultar durante audio activo libera un wake lock tardío y no reinicia al volver', async t => {
+  const { page } = await openApp(t);
+  await page.evaluate(() => {
+    let hidden = false;
+    window.q8Lifecycle = { starts: 0, stops: 0, releases: 0, closes: 0 };
+    const counts = window.q8Lifecycle;
+    window.AudioContext = function () {
+      return {
+        state: 'running', currentTime: 0,
+        close() { counts.closes++; return Promise.resolve(); },
+        createGain() {
+          return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+            connect() {}, disconnect() {} };
+        },
+        createOscillator() {
+          return { frequency: {}, connect() {}, disconnect() {},
+            start() { counts.starts++; }, stop(at) { if (at === 0) counts.stops++; } };
+        }
+      };
+    };
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: {
+      request: () => new Promise(resolve => {
+        window.q8ResolveWake = () => resolve({
+          release() { counts.releases++; return Promise.resolve(); }
+        });
+      })
+    } });
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    window.q8Visibility = value => {
+      hidden = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+  });
+  const play = page.locator('#btn-play');
+  await play.click();
+  assert.match(await play.textContent(), /Parar/);
+  await page.evaluate(async () => {
+    window.q8Visibility(true);
+    window.q8ResolveWake();
+    await Promise.resolve();
+    window.q8Visibility(false);
+    window.dispatchEvent(new Event('pagehide'));
+  });
+  assert.match(await play.textContent(), /Iniciar/);
+  assert.equal(await page.locator('#beats .dot.on').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.q8Lifecycle), {
+    starts: 1, stops: 1, releases: 1, closes: 1
+  });
+});
+
+test('Q5 · Atrás web vuelve al disparador del detector y conserva historial externo', async t => {
+  const { page } = await openApp(t);
+  await page.goto(origin + '/origen-sintetico');
+  await page.goto(origin);
+  const start = await page.evaluate(() => history.length);
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-tab="metro"]').click();
+  await page.locator('[data-action="open-detect"]').click();
+  await page.locator('#detect-title:focus').waitFor();
+  await page.goBack();
+  await page.locator('[data-action="open-detect"]:focus').waitFor();
+  assert.equal(await page.evaluate(() => history.state.depth), 0);
+  assert.equal(await page.evaluate(() => history.length), start + 1);
+  await page.goBack();
+  assert.equal(new URL(page.url()).pathname, '/origen-sintetico');
+});
+
+test('Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal', async t => {
+  const { page, externalRequests } = await openApp(t);
+  await page.evaluate(() => {
+    if (window.AudioContext || window.webkitAudioContext) return;
+    window.AudioContext = function () {
+      return { state: 'running', currentTime: 0,
+        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
+        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
+      };
+    };
+  });
+  await page.locator('#btn-play').click();
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('#compact-transport').waitFor();
+  assert.equal(await page.locator('#compact-bpm').textContent(), '100 BPM');
+  const sizes = new Set(['320x568', '390x844', '768x1024', '1024x768']);
+  for (const viewport of viewportSet) {
+    await page.setViewportSize(viewport);
+    const rects = await page.evaluate(() => {
+      const main = document.querySelector('#main').getBoundingClientRect();
+      return [...document.querySelectorAll('#compact-transport button, #nav button')].map(button => {
+        const rect = button.getBoundingClientRect();
+        return { height: rect.height, width: rect.width, inside: rect.left >= 0 && rect.right <= innerWidth &&
+          rect.bottom <= innerHeight && rect.top >= main.bottom };
+      });
+    });
+    assert.ok(rects.every(rect => rect.inside && rect.height >= 48 && rect.width >= 48), JSON.stringify({ viewport, rects }));
+    const size = viewport.width + 'x' + viewport.height;
+    if (sizes.has(size) && process.env.SETLIST_SHELL_CAPTURES) {
+      await page.screenshot({ path: path.join(process.env.SETLIST_SHELL_CAPTURES, engine + '-' + size + '.png'),
+        animations: 'disabled' });
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  const largerText = await page.addStyleTag({ content: '#studio-dock { --type-meta-compact: 24px; --type-meta: 26px; } .compact-return { font-size: 32px; }' });
+  await page.locator('.compact-return').focus();
+  await page.keyboard.press('Tab');
+  await page.locator('#compact-transport [data-action="transport-stop"]:focus').waitFor();
+  const enlarged = await page.evaluate(() => [...document.querySelectorAll('#studio-dock button')].map(node => {
+    const rect = node.getBoundingClientRect();
+    return { label: node.textContent.trim(), right: rect.right, bottom: rect.bottom, width: node.clientWidth, scrollWidth: node.scrollWidth, fits: rect.right <= innerWidth && rect.bottom <= innerHeight && node.scrollWidth <= node.clientWidth + 1 };
+  }));
+  assert.ok(enlarged.every(control => control.fits), JSON.stringify(enlarged));
+  await largerText.evaluate(node => node.remove());
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-action="add-song"]').click();
+  await page.locator('#modal-stop').click();
+  await page.locator('#compact-transport').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#modal').isVisible(), true);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="add-song"]:focus').waitFor();
+  assert.deepEqual(externalRequests, []);
+  await page.locator('[data-tab="metro"]').click();
+  await page.locator('#btn-play').click();
+  const immediate = await page.evaluate(() => {
+    document.querySelector('[data-tab="playlists"]').click();
+    const compact = document.getElementById('compact-transport');
+    const visibleBeforeStop = !compact.hidden;
+    compact.querySelector('[data-action="transport-stop"]').click();
+    return { visibleBeforeStop, hiddenAfterStop: compact.hidden };
+  });
+  assert.deepEqual(immediate, { visibleBeforeStop: true, hiddenAfterStop: true });
+});
+test('Q5 · navegación rápida conserva búsqueda, foco, scroll y contexto de playlist', async t => {
+  const songs = Array.from({ length: 32 }, (_, i) => ({ id: 'song-' + i, title: 'Tema ensayo ' + i, bpm: 100, beats: 4 }));
+  const raw = JSON.stringify({ songs, playlists: [{ id: 'ensayo', name: 'Ensayo', songIds: songs.map(song => song.id) }] });
+  const { page } = await openApp(t, { width: 390, height: 568 }, false, false, { raw, prefs: { motion: { profile: 'full' } } });
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('#search').fill('ensayo');
+  await page.locator('#sort').selectOption('bpm');
+  await page.locator('#main').evaluate(node => { node.scrollTop = 440; });
+  const initialScroll = await page.locator('#main').evaluate(node => node.scrollTop);
+  await page.evaluate(() => {
+    for (const tab of ['playlists', 'library', 'playlists', 'library', 'playlists']) {
+      document.querySelector('[data-tab="' + tab + '"]').click();
+    }
+  });
+  await page.locator('[data-action="open-playlist"]').click();
+  await page.locator('[data-index="2"][data-action="pl-play-from"]').click();
+  await page.locator('#now-title:focus').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('[data-index="2"][data-action="pl-play-from"]:focus').waitFor();
+  await page.locator('[data-tab="library"]').click();
+  assert.equal(await page.locator('#search').inputValue(), 'ensayo');
+  assert.equal(await page.locator('#sort').inputValue(), 'bpm');
+  assert.equal(await page.locator('#main').evaluate(node => node.scrollTop), initialScroll);
+  assert.equal(await page.locator('.view.active').count(), 1);
+  assert.equal(await page.locator('#nav [aria-current="page"]').count(), 1);
+});
+
+test('Q5 · Android simulado registra Atrás una vez y entrega la raíz a minimizar', async t => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  t.after(() => context.close());
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await context.addInitScript(() => {
+    window.navNative = { registered: 0, minimized: 0, removed: 0 };
+    window.Capacitor = { getPlatform: () => 'android', Plugins: { App: {
+      addListener(name, callback) {
+        if (name === 'backButton') {
+          window.navNative.registered++;
+          window.nativeBack = callback;
+        }
+        return Promise.resolve({ remove() { window.navNative.removed++; } });
+      },
+      minimizeApp() { window.navNative.minimized++; }
+    } } };
+  });
+  const page = await context.newPage();
+  await page.goto(origin);
+  const start = await page.evaluate(() => history.length);
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  await page.evaluate(() => window.nativeBack());
+  await page.locator('#modal').waitFor({ state: 'hidden' });
+  await page.evaluate(() => window.nativeBack());
+  await page.locator('#view-metro.active').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => window.navNative.minimized), 0);
+  await page.evaluate(() => window.nativeBack());
+  assert.deepEqual(await page.evaluate(() => ({ ...window.navNative, length: history.length })),
+    { registered: 1, minimized: 1, removed: 0, length: start });
+});
+
+test('revisión 2.2 · recargar conserva el detalle y permite Atrás y Adelante', async t => {
+  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
+  await page.goto(origin + '/origen-sintetico');
+  await page.goto(origin);
+  await page.locator('[data-tab="playlists"]').click();
+  await page.locator('[data-action="open-playlist"]').click();
+  const title = await page.locator('#pl-title').textContent();
+  await page.reload();
+  assert.equal(await page.locator('#pl-title').isVisible(), true);
+  assert.equal(await page.locator('#pl-title').textContent(), title);
+  assert.match(await page.locator('#btn-play').textContent(), /Iniciar/);
+  await page.goBack();
+  await page.locator('#pl-index-title').waitFor();
+  await page.goForward();
+  await page.locator('#pl-title').waitFor();
+  await page.goBack();
+  await page.locator('#pl-index-title').waitFor();
+  await page.goBack();
+  await page.locator('#view-metro.active').waitFor();
+  await page.goBack();
+  assert.equal(new URL(page.url()).pathname, '/origen-sintetico');
+});
+
+test('revisión 2.2 · el título y BPM del compacto cambian juntos al aplicar Configure', async t => {
+  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
+  await page.evaluate(() => {
+    window.reviewClock = 0;
+    window.AudioContext = function () {
+      return { state: 'running', get currentTime() { return window.reviewClock; },
+        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
+        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
+      };
+    };
+  });
+  await page.locator('#btn-play').click();
+  await page.locator('[data-tab="library"]').click();
+  const requestedTitle = await page.locator('[data-action="load-song"][data-id="luz"] .row-title').textContent();
+  await page.locator('[data-action="load-song"][data-id="luz"]').click();
+  await page.locator('[data-tab="library"]').click();
+  assert.equal(await page.locator('#compact-bpm').textContent(), '108 BPM');
+  assert.equal(await page.locator('#compact-title').textContent(), 'Tempo libre');
+  await page.evaluate(() => { window.reviewClock = 0.54; });
+  await page.waitForFunction(title => document.getElementById('compact-title').textContent === title, requestedTitle);
+  assert.equal(await page.locator('#compact-bpm').textContent(), '96 BPM');
+  await page.locator('#compact-transport [data-action="transport-stop"]').click();
+});
+
+test('Q5 · una ruta solicitada durante history.go conserva un solo retorno', async t => {
+  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify(fixedCatalog) });
+  await page.evaluate(() => {
+    document.querySelector('[data-tab="library"]').click();
+    document.querySelector('[data-tab="playlists"]').click();
+    document.querySelector('[data-tab="metro"]').click();
+    document.querySelector('[data-tab="library"]').click();
+  });
+  await page.waitForFunction(() => history.state.depth === 1 &&
+    history.state.route.visits.join(',') === 'metro,library');
+  await page.locator('#view-library.active').waitFor();
+  await page.goBack();
+  await page.locator('#view-metro.active').waitFor();
+  await page.goForward();
+  await page.locator('#view-library.active').waitFor();
+});
+
+test('Q5 · el dock sin Web Animations y Detener conservan el borrador del modal', async t => {
+  const { page } = await openApp(t);
+  await page.evaluate(() => {
+    Element.prototype.animate = undefined;
+    window.AudioContext = function () {
+      return { state: 'running', currentTime: 0,
+        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
+        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
+      };
+    };
+  });
+  await page.locator('#btn-play').click();
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  await page.locator('#f-title').fill('Borrador de revisión');
+  await page.locator('#modal-stop').click();
+  assert.equal(await page.locator('#f-title').inputValue(), 'Borrador de revisión');
+  assert.equal(await page.locator('#modal').isVisible(), true);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="add-song"]:focus').waitFor();
+});
+
+test('Q6 · reemplazar una hoja conserva el disparador y los borradores se descartan al salir', async t => {
+  const { page } = await openApp(t, { width: 390, height: 844 });
+  await page.locator('[data-tab="library"]').click();
+  const trigger = page.locator('[data-action="song-menu"][data-id="luz"]');
+  await trigger.click();
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  assert.equal(await page.locator('dialog#modal[open]').count(), 1);
+  assert.equal(await page.locator('#modal-title').textContent(), 'Editar canción');
+  await page.locator('#f-title').fill('Borrador sin guardar');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.activeElement === document.querySelector('[data-action="song-menu"][data-id="luz"]'));
+  assert.equal(await readRaw(page), JSON.stringify(sample));
+
+  await page.locator('[data-action="add-song"]').click();
+  const before = await readRaw(page);
+  await page.locator('#f-title').fill('Nueva canción sin guardar');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="add-song"]:focus').waitFor();
+  assert.equal(await readRaw(page), before);
+  assert.equal(await page.locator('#modal').isVisible(), false);
+});
+
+test('Q6 · confirmaciones no se cierran con el fondo y mantienen Cancelar como foco inicial', async t => {
+  const { page } = await openApp(t);
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="song-menu"][data-id="luz"]').click();
+  await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  assert.equal(await page.evaluate(() => document.activeElement.getAttribute('data-m')), 'cancel');
+  await page.locator('#modal').click({ position: { x: 3, y: 3 } });
+  assert.equal(await page.locator('dialog#modal[open]').count(), 1);
+  const handle = await page.locator('[data-sheet-handle]').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 + 220, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await page.locator('dialog#modal[open]').count(), 1);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="song-menu"][data-id="luz"]:focus').waitFor();
+  assert.equal(JSON.parse(await readRaw(page)).songs.length, sample.songs.length);
+});
+
+test('Q6 · el asa y sus botones cambian nivel, cancelan el arrastre al girar y generan una salida decorativa', async t => {
+  const { page } = await openApp(t, { width: 390, height: 844 }, false, false, { prefs: { motion: { profile: 'full' } } });
+  await page.locator('[data-tab="library"]').click();
+  const trigger = page.locator('[data-action="add-song"]');
+  await trigger.click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+  const handle = await page.locator('[data-sheet-handle]').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2 - 100, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('#modal-card').getAttribute('data-sheet-level') === 'expanded');
+  assert.equal(await page.locator('[data-sheet-toggle]').getAttribute('aria-label'), 'Contraer hoja');
+  await page.locator('[data-sheet-toggle]').click();
+  await page.waitForFunction(() => document.querySelector('#modal-card').getAttribute('data-sheet-level') === 'compact');
+  await page.locator('[data-sheet-handle]').evaluate(node => {
+    const rect = node.getBoundingClientRect();
+    node.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 - 30 }));
+    window.dispatchEvent(new Event('orientationchange'));
+    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 - 30 }));
+  });
+  assert.equal(await page.locator('#modal-card').getAttribute('data-sheet-level'), 'compact');
+  assert.equal(await page.locator('#modal-card').evaluate(node => node.style.transform), '');
+  await page.keyboard.press('Escape');
+  const ghost = page.locator('.sheet-exit-ghost');
+  await page.waitForFunction(() => !!document.querySelector('.sheet-exit-ghost'));
+  const decorative = await ghost.evaluate(node => ({
+    ariaHidden: node.getAttribute('aria-hidden'),
+    ids: node.querySelectorAll('[id]').length,
+    controls: node.querySelectorAll('button,input,select,textarea,a[href],[tabindex]').length
+  }));
+  assert.deepEqual(decorative, { ariaHidden: 'true', ids: 0, controls: 0 });
+  await page.waitForFunction(() => !document.querySelector('.sheet-exit-ghost'));
+  await trigger.click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+  const lowerHandle = await page.locator('[data-sheet-handle]').boundingBox();
+  await page.mouse.move(lowerHandle.x + lowerHandle.width / 2, lowerHandle.y + lowerHandle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(lowerHandle.x + lowerHandle.width / 2, lowerHandle.y + lowerHandle.height / 2 + 190, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForFunction(() => !document.querySelector('#modal').open);
+  await page.waitForFunction(() => document.activeElement === document.querySelector('[data-action="add-song"]'));
+});
+
+test('Q6 · la reducción del sistema y el fallback sin dialog conservan foco y cierre', async t => {
+  const { page } = await openApp(t, { width: 390, height: 844 }, false, false, { prefs: { motion: { profile: 'full' } } });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('[data-tab="library"]').click();
+  const trigger = page.locator('[data-action="add-song"]');
+  await page.evaluate(() => {
+    if (window.HTMLDialogElement) {
+      window.HTMLDialogElement.prototype.showModal = undefined;
+      window.HTMLDialogElement.prototype.close = undefined;
+    }
+  });
+  await trigger.click();
+  assert.equal(await page.locator('#modal').getAttribute('role'), 'dialog');
+  assert.equal(await page.locator('#modal').getAttribute('aria-modal'), 'true');
+  assert.equal(await page.locator('#app').getAttribute('aria-hidden'), 'true');
+  assert.equal(await page.locator('#app').getAttribute('inert'), '');
+  assert.equal(await page.locator('#modal-card').evaluate(node => getComputedStyle(node).transform), 'none');
+  await page.locator('#modal-card button:not([hidden])').last().focus();
+  await page.keyboard.press('Tab');
+  const wrapped = await page.evaluate(() => {
+    const candidates = [...document.querySelectorAll('#modal-card button:not([hidden]), #modal-card input:not([disabled]), #modal-card select:not([disabled]), #modal-card textarea:not([disabled])')]
+      .filter(node => node.getClientRects().length);
+    return document.activeElement === candidates[0];
+  });
+  assert.equal(wrapped, true);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="add-song"]:focus').waitFor();
+  assert.equal(await page.locator('#app').getAttribute('aria-hidden'), null);
+  assert.equal(await page.locator('#app').getAttribute('inert'), null);
+
+  await page.evaluate(() => { HTMLDialogElement.prototype.showModal = function () { this.open = true; }; HTMLDialogElement.prototype.close = function () { this.open = false; }; });
+  await trigger.click();
+  await page.waitForFunction(() => document.querySelector('#modal-card').getAttribute('data-sheet-level') === 'compact');
+  await page.locator('[data-sheet-toggle]').click();
+  assert.equal(await page.locator('#modal-card').getAttribute('data-sheet-level'), 'expanded');
+  assert.equal(await page.locator('#modal-card').evaluate(node => node.style.height), '');
+  await page.keyboard.press('Escape');
+});
+
+test('Q6 · texto, acciones y foco de las hojas conservan contraste AA sobre la superficie real', async t => {
+  const { page } = await openApp(t);
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+  await page.locator('#modal-content input').first().focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
+  const contrast = await page.evaluate(() => {
+    function luminance(color) {
+      const channels = String(color).match(/[\d.]+/g).slice(0, 3).map(Number).map(function (value) {
+        value /= 255;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+      });
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    }
+    function ratio(foreground, background) {
+      const values = [luminance(foreground), luminance(background)].sort(function (a, b) { return b - a; });
+      return (values[0] + 0.05) / (values[1] + 0.05);
+    }
+    function sample(selector, backgroundSelector) {
+      const node = document.querySelector(selector);
+      const style = getComputedStyle(node);
+      const background = backgroundSelector ? getComputedStyle(document.querySelector(backgroundSelector)).backgroundColor : style.backgroundColor;
+      return { text: style.color, background: background, ratio: ratio(style.color, background) };
+    }
+    const input = document.querySelector('#modal-content input');
+    const inputStyle = getComputedStyle(input);
+    return {
+      title: sample('#modal-title', '#modal-card'),
+      label: sample('#modal-content label', '#modal-card'),
+      input: { text: inputStyle.color, background: inputStyle.backgroundColor,
+        ratio: ratio(inputStyle.color, inputStyle.backgroundColor) },
+      buttons: Array.from(document.querySelectorAll('#modal-footer .btn')).filter(function (button) {
+        return !button.hidden && button.getClientRects().length;
+      }).map(function (button) {
+        const style = getComputedStyle(button);
+        return { label: button.textContent.trim(), ratio: ratio(style.color, style.backgroundColor), color: style.color, background: style.backgroundColor };
+      }),
+      focus: { color: getComputedStyle(input).outlineColor, width: getComputedStyle(input).outlineWidth,
+        ratio: ratio(getComputedStyle(input).outlineColor, getComputedStyle(document.querySelector('#modal-card')).backgroundColor) }
+    };
+  });
+  assert.ok(contrast.title.ratio >= 4.5, JSON.stringify(contrast.title));
+  assert.ok(contrast.label.ratio >= 4.5, JSON.stringify(contrast.label));
+  assert.ok(contrast.input.ratio >= 4.5, JSON.stringify(contrast.input));
+  assert.ok(contrast.buttons.length >= 2 && contrast.buttons.every(button => button.ratio >= 4.5), JSON.stringify(contrast.buttons));
+  assert.ok(parseFloat(contrast.focus.width) >= 3 && contrast.focus.ratio >= 3, JSON.stringify(contrast.focus));
+  t.diagnostic(JSON.stringify({ title: contrast.title.ratio, label: contrast.label.ratio,
+    input: contrast.input.ratio, buttons: contrast.buttons.map(button => [button.label, button.ratio]), focus: contrast.focus.ratio }));
+  await page.keyboard.press('Escape');
+  await page.locator('[data-tab="playlists"]').click();
+  await page.locator('[data-action="open-playlist"][data-id="ensayo"]').click();
+  await page.locator('#pl-actions [data-action="pl-add-songs"]').click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+  const placeholder = await page.evaluate(() => {
+    function luminance(color) {
+      const channels = String(color).match(/[\d.]+/g).slice(0, 3).map(Number).map(function (value) {
+        value /= 255;
+        return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+      });
+      return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+    }
+    const input = document.querySelector('#pl-picker-search');
+    const foreground = getComputedStyle(input, '::placeholder').color;
+    const background = getComputedStyle(input).backgroundColor;
+    const values = [luminance(foreground), luminance(background)].sort(function (a, b) { return b - a; });
+    return { foreground, background, ratio: (values[0] + 0.05) / (values[1] + 0.05) };
+  });
+  assert.ok(placeholder.ratio >= 4.5, JSON.stringify(placeholder));
+  t.diagnostic('selector placeholder ' + placeholder.ratio.toFixed(2) + ':1');
+  await page.keyboard.press('Escape');
+});
+
+test('Q6 · la hoja nativa mantiene el foco dentro tras Tab y Shift+Tab en altura reducida', async t => {
+  const { page } = await openApp(t, { width: 390, height: 844 });
+  await page.locator('[data-tab="playlists"]').click();
+  await page.locator('[data-action="open-playlist"][data-id="ensayo"]').click();
+  await page.locator('#pl-actions [data-action="pl-add-songs"]').click();
+  await page.setViewportSize({ width: 320, height: 340 });
+  await page.keyboard.press('Shift+Tab');
+  const reverseFocus = await page.evaluate(() => ({
+    id: document.activeElement.id,
+    action: document.activeElement.getAttribute('data-m'),
+    inside: document.querySelector('#modal').contains(document.activeElement)
+  }));
+  await page.keyboard.press('Tab');
+  const forwardFocus = await page.evaluate(() => ({
+    id: document.activeElement.id,
+    inside: document.querySelector('#modal').contains(document.activeElement)
+  }));
+  t.diagnostic(JSON.stringify({ reverseFocus, forwardFocus }));
+  assert.equal(reverseFocus.action, 'cancel');
+  assert.equal(forwardFocus.inside, true);
+  await page.keyboard.press('Escape');
+});
+
+test('Q15 · las hojas conservan límites, acciones fijas y niveles en tamaños representativos', async t => {
+  const { page } = await openApp(t);
+  await page.locator('[data-tab="library"]').click();
+  for (const viewport of viewportSet) {
+    await page.setViewportSize(viewport);
+    await page.locator('[data-action="add-song"]').click();
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+    const geometry = await page.evaluate(() => {
+      const card = document.querySelector('#modal-card').getBoundingClientRect();
+      const head = document.querySelector('.sheet-header').getBoundingClientRect();
+      const footer = document.querySelector('#modal-footer').getBoundingClientRect();
+      return {
+        card: { top: card.top, right: card.right, bottom: card.bottom, height: card.height },
+        head: { top: head.top, bottom: head.bottom },
+        footer: { top: footer.top, bottom: footer.bottom, height: footer.height },
+        actions: [...document.querySelectorAll('#modal-footer button')].map(button => {
+          const rect = button.getBoundingClientRect();
+          return { top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, hidden: button.hidden };
+        }),
+        width: innerWidth, height: innerHeight
+      };
+    });
+    if (viewport.width === 390 && viewport.height === 844) t.diagnostic('sheet 390x844 ' + JSON.stringify(geometry));
+    assert.ok(geometry.card.top >= -1 && geometry.card.right <= geometry.width + 1 && geometry.card.bottom <= geometry.height + 1,
+      JSON.stringify({ viewport, geometry }));
+    assert.ok(geometry.head.bottom <= geometry.footer.top + 1 && geometry.footer.bottom <= geometry.card.bottom + 1,
+      JSON.stringify({ viewport, geometry }));
+    assert.ok(geometry.actions.length && geometry.actions.every(action => action.hidden ||
+      action.top >= 0 && action.right <= geometry.width + 1 && action.bottom <= geometry.height + 1),
+      JSON.stringify({ viewport, geometry }));
+    assert.ok(geometry.actions.every(action => action.hidden ||
+      action.top >= geometry.footer.top - 1 && action.bottom <= geometry.footer.bottom + 1),
+      'sheet footer must not clip its actions: ' + JSON.stringify({ viewport, geometry }));
+    if (viewport.width === 390 && viewport.height === 844) {
+      await capture(page, '2-3-form');
+      const compactHeight = geometry.card.height;
+      assert.ok(Math.abs(compactHeight - viewport.height * 0.70) < 2, JSON.stringify({ compactHeight, viewport }));
+      await page.locator('[data-sheet-toggle]').click();
+      await page.waitForFunction(() => Math.abs(document.querySelector('#modal-card').getBoundingClientRect().height - innerHeight * 0.94) < 2);
+      const expandedHeight = await page.locator('#modal-card').evaluate(node => node.getBoundingClientRect().height);
+      assert.ok(expandedHeight > compactHeight, JSON.stringify({ compactHeight, expandedHeight }));
+      assert.ok(Math.abs(expandedHeight - viewport.height * 0.94) < 2, JSON.stringify({ expandedHeight, viewport }));
+      assert.equal(await page.locator('[data-sheet-toggle]').getAttribute('aria-label'), 'Contraer hoja');
+      await page.locator('[data-sheet-toggle]').click();
+    }
+    if (viewport.height === 320) assert.ok(geometry.card.height >= 319, JSON.stringify({ viewport, geometry }));
+    await page.keyboard.press('Escape');
+    await page.locator('[data-action="add-song"]:focus').waitFor();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[data-tab="playlists"]').click();
+  await page.locator('[data-action="open-playlist"][data-id="ensayo"]').click();
+  await page.locator('#pl-actions [data-action="pl-add-songs"]').click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+  await capture(page, '2-3-selector');
+  const selectorMetrics = await page.locator('#modal-card').evaluate(node => ({ height: node.getBoundingClientRect().height, level: node.getAttribute('data-sheet-level'), style: node.style.cssText }));
+  const selectorHeight = selectorMetrics.height;
+  assert.ok(Math.abs(selectorHeight - 844 * 0.70) < 2, JSON.stringify({ selectorMetrics }));
+  await page.locator('[data-sheet-toggle]').click();
+  await page.waitForFunction(() => Math.abs(document.querySelector('#modal-card').getBoundingClientRect().height - innerHeight * 0.94) < 2);
+  const expandedSelectorHeight = await page.locator('#modal-card').evaluate(node => node.getBoundingClientRect().height);
+  assert.ok(Math.abs(expandedSelectorHeight - 844 * 0.94) < 2, JSON.stringify({ expandedSelectorHeight }));
+  await page.keyboard.press('Escape');
+  await page.locator('#pl-actions [data-action="pl-add-songs"]:focus').waitFor();
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="song-menu"][data-id="luz"]').click();
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('#modal-card')).transform === 'none');
+  await capture(page, '2-3-menu');
+  const menuHeight = await page.locator('#modal-card').evaluate(node => node.getBoundingClientRect().height);
+  assert.ok(menuHeight <= 844 * 0.60 + 1, JSON.stringify({ menuHeight }));
+  await page.keyboard.press('Escape');
+});
+
+test('revisión 2.3 · close nativo tardío respeta la hoja reabierta', async t => {
+  const { page } = await openApp(t);
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  const state = await page.evaluate(async () => {
+    const dialog = document.getElementById('modal');
+    const close = new Promise(resolve => dialog.addEventListener('close', resolve, { once: true }));
+    dialog.querySelector('[data-m="cancel"]').click();
+    document.querySelector('[data-action="add-song"]').click();
+    document.getElementById('f-title').value = 'Sucesor';
+    await close;
+    return { open: dialog.open, draft: document.getElementById('f-title')?.value };
+  });
+  assert.deepEqual(state, { open: true, draft: 'Sucesor' });
+  await page.evaluate(() => document.getElementById('modal').close());
+  await page.locator('#f-title').waitFor({ state: 'detached' });
+  await page.locator('[data-action="add-song"]:focus').waitFor();
+  assert.equal(await page.locator('#f-title').count(), 0);
+});
+
+test('revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior', async t => {
+  const { page } = await openApp(t);
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="song-menu"][data-id="luz"]').click();
+  const result = await page.evaluate(() => {
+    const handle = document.querySelector('[data-sheet-handle]');
+    handle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 50, clientY: 50 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 50, clientY: 300 }));
+    document.querySelector('[data-m="edit"]').click();
+    window.dispatchEvent(new MouseEvent('mouseup', { clientX: 50, clientY: 800 }));
+    const panel = document.getElementById('modal-card');
+    return { open: document.getElementById('modal').open, dragging: panel.classList.contains('sheet-dragging'),
+      draft: document.getElementById('f-title')?.value };
+  });
+  assert.deepEqual(result, { open: true, dragging: false, draft: sample.songs[0].title });
+});
+
+test('revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert', async t => {
+  const { page } = await openApp(t, { width: 568, height: 320 });
+  await page.route('**/css/sheets.css', async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, body: (await response.text()).replace(/\binset:\s*0\s*;/g, '') });
+  });
+  await page.reload();
+  await page.evaluate(() => {
+    HTMLDialogElement.prototype.showModal = undefined;
+    HTMLDialogElement.prototype.close = undefined;
+    delete HTMLElement.prototype.inert;
+    Object.defineProperty(window, 'visualViewport', { value: undefined, configurable: true });
+    Element.prototype.animate = undefined;
+  });
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  assert.equal(await page.getByRole('dialog', { name: 'Nueva canción' }).count(), 1);
+  const rect = await page.locator('#modal').evaluate(node => {
+    const box = node.getBoundingClientRect();
+    return { top: box.top, left: box.left, right: box.right, bottom: box.bottom };
+  });
+  assert.deepEqual(rect, { top: 0, left: 0, right: 568, bottom: 320 });
+  await page.evaluate(() => document.querySelector('[data-tab="metro"]').focus());
+  assert.equal(await page.evaluate(() => document.getElementById('modal-card').contains(document.activeElement)), true);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-action="add-song"]:focus').waitFor();
+});
+
+test('revisión 2.3 · teclado simulado y texto al 200% mantienen Detener, Cancelar y Guardar alcanzables', async t => {
+  const { page } = await openApp(t, { width: 320, height: 568 });
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'visualViewport', { value: { scale: 1, height: 190, offsetTop: 30 }, configurable: true });
+    window.AudioContext = function () {
+      return { state: 'running', currentTime: 0,
+        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
+        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
+      };
+    };
+  });
+  await page.addStyleTag({ content: '#modal-card #modal-title {font-size:38px} #modal-card .btn, #modal-stop {font-size:28px}' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('#btn-play').click();
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  const geometry = await page.evaluate(() => {
+    const panel = document.querySelector('#modal-card');
+    return ['#modal-stop', '[data-m="cancel"]', '[data-m="ok"]'].map(selector => {
+      const button = panel.querySelector(selector);
+      button.scrollIntoView({ block: 'nearest' });
+      const rect = button.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return { selector, reachable: rect.top >= 30 && rect.bottom <= 220 && button.contains(hit) };
+    });
+  });
+  assert.ok(geometry.every(button => button.reachable), JSON.stringify(geometry));
+});
+
+test('revisión 2.3 · expandir confirma la altura final antes de animar solo transform', async t => {
+  const { page } = await openApp(t, { width: 390, height: 844 }, false, false,
+    { prefs: { motion: { profile: 'full' } } });
+  await page.locator('[data-tab="library"]').click();
+  await page.locator('[data-action="add-song"]').click();
+  await page.waitForFunction(() => document.getElementById('modal-card').style.transform === '');
+  const expanded = await page.evaluate(async () => {
+    const panel = document.getElementById('modal-card');
+    panel.querySelector('[data-sheet-toggle]').click();
+    const initial = panel.offsetHeight;
+    await new Promise(requestAnimationFrame);
+    return { initial, height: panel.offsetHeight, transition: panel.style.transitionProperty };
+  });
+  assert.equal(expanded.initial, Math.round(844 * 0.94));
+  assert.equal(expanded.height, expanded.initial);
+  assert.equal(expanded.transition, 'transform');
 });

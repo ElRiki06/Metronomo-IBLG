@@ -1,0 +1,1234 @@
+diff --git a/www/app.js b/www/app.js
+--- a/www/app.js
++++ b/www/app.js
+@@ -90,7 +90,8 @@
+ 
+   /* estado de ejecución (no se guarda) */
+   var run = { tab: 'metro', plOpen: null, search: '', sort: 'title' };
+-  var playlistView = { editing: false, indexScroll: 0, detailScroll: Object.create(null), undo: Object.create(null), fromLibrary: false };
++  var playlistView = { editing: false, detailId: null, undo: Object.create(null) };
++  var navigation, shell;
+ 
+   /* ================= toast ================= */
+   var toastTimer = null;
+@@ -181,6 +182,7 @@
+     var button = $('btn-play'), active = !!transportActive(snapshot);
+     button.innerHTML = active ? '&#9632; Parar' : '&#9654; Iniciar';
+     button.classList.toggle('on', active);
++    renderCompact();
+     if (snapshot.status === 'error') toast('No se pudo iniciar o mantener el audio web.');
+     if (snapshot.status === 'interrupted') toast('El dispositivo interrumpió el audio web.');
+   }
+@@ -262,7 +264,10 @@
+     var r = wheel.getBoundingClientRect();
+     return Math.atan2(pt.clientY - (r.top + r.height / 2), pt.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
+   }
+-  function dragStart(pt) { drag = { last: angleOf(pt), acc: music.bpm }; }
++  function dragStart(pt) {
++    drag = { last: angleOf(pt), acc: music.bpm };
++    $('main').classList.add('tempo-gesture');
++  }
+   function dragMove(pt) {
+     if (!drag) return;
+     var a = angleOf(pt), d = a - drag.last;
+@@ -276,7 +281,12 @@
+       feedbackDial(v);
+     }
+   }
+-  function dragEnd() { drag = null; }
++  function dragEnd() {
++    var active = !!drag;
++    drag = null;
++    $('main').classList.remove('tempo-gesture');
++    return active;
++  }
+ 
+   wheel.addEventListener('touchstart', function (e) { e.preventDefault(); if (e.touches.length) dragStart(e.touches[0]); }, { passive: false });
+   wheel.addEventListener('touchmove', function (e) { e.preventDefault(); if (e.touches.length) dragMove(e.touches[0]); }, { passive: false });
+@@ -327,13 +337,12 @@
+     }
+     command('configure');
+   }
+-  function playFromList(plId, index) {
++  function playFromList(plId, index, trigger) {
+     var pl = plById(plId);
+     if (!pl || !pl.songIds.length) { toast('La playlist está vacía'); return; }
+     index = clamp(index, 0, pl.songIds.length - 1);
+     loadSong(pl.songIds[index], { id: plId, index: index });
+-    showTab('metro');
+-    focusWithoutScroll($('now-title'));
++    navigation.secondary('metro', null, trigger);
+   }
+   function stepList(delta) {
+     var ref = music.list, pl = ref && plById(ref.id);
+@@ -386,6 +395,7 @@
+ $('now-sub').textContent = 'Sonovault · solo esta sesión';
+ }
+ 
++    renderCompact();
+     var lb = $('listbar');
+     var pl = music.list ? plById(music.list.id) : null;
+     if (pl) {
+@@ -514,7 +524,7 @@
+     $('pl-meta').textContent = playlistMeta(ordered);
+     $('pl-actions').classList.toggle('hidden', empty);
+     $('pl-song-head').classList.toggle('hidden', empty);
+-    if (empty) playlistView.editing = false;
++    if (empty && run.tab === 'playlists') playlistView.editing = false;
+     $('pl-edit').textContent = playlistView.editing ? 'Listo' : 'Editar';
+     $('pl-edit-help').classList.toggle('hidden', !playlistView.editing);
+     var hasLibrary = !!state.songs.length;
+@@ -527,46 +537,9 @@
+     }).join('');
+   }
+ 
+-  function rememberPlaylistScroll() {
+-    if (run.plOpen === null) playlistView.indexScroll = $('main').scrollTop;
+-    else playlistView.detailScroll[run.plOpen] = $('main').scrollTop;
+-  }
+-
+-  function restorePlaylistScroll() {
+-    $('main').scrollTop = run.plOpen === null ? playlistView.indexScroll : (playlistView.detailScroll[run.plOpen] || 0);
+-  }
+-
+-  function focusWithoutScroll(el) {
+-    if (!el) return;
+-    var top = $('main').scrollTop;
+-    el.focus({ preventScroll: true });
+-    $('main').scrollTop = top;
+-  }
+-
+-  function openPlaylist(id) {
+-    cancelPlaylistDrag();
+-    var previous = run.plOpen;
+-    if (previous === null) rememberPlaylistScroll();
+-    run.plOpen = id;
+-    playlistView.editing = false;
+-    renderPlaylists();
+-    restorePlaylistScroll();
+-    if (id !== null) {
+-      focusWithoutScroll($('pl-title'));
+-      return;
+-    }
+-    var cards = $('pl-list').querySelectorAll('[data-id]');
+-    var focus = $('pl-index-title');
+-    for (var i = 0; i < cards.length; i++) {
+-      if (cards[i].getAttribute('data-id') === previous) { focus = cards[i]; break; }
+-    }
+-    focusWithoutScroll(focus);
+-  }
+-
+-  function backToPlaylistIndex() {
+-    rememberPlaylistScroll();
+-    openPlaylist(null);
+-  }
++  function focusWithoutScroll(el) { navigation.focus(el, false); }
++  function openPlaylist(id, trigger) { navigation.detail(id, trigger); }
++  function backToPlaylistIndex() { navigation.back(); }
+ 
+   function refreshPlaylist(focusIndex, action) {
+     var top = $('main').scrollTop;
+@@ -680,35 +653,37 @@
+   }
+   function renderAll() { renderMetro(); renderLibrary(); renderPlaylists(); }
+ 
+-  function showTab(name) {
+-    if (run.tab === 'playlists' && name === 'playlists') return;
+-    if (run.tab === 'playlists') {
+-      cancelPlaylistDrag();
+-      rememberPlaylistScroll();
+-    }
+-    if (run.tab === 'library' && name !== 'library') playlistView.fromLibrary = false;
+-    if (run.tab === 'detect' && name !== 'detect' && window.BpmDetector) window.BpmDetector.onLeave();
+-    run.tab = name;
+-    ['metro', 'library', 'playlists', 'detect'].forEach(function (t) {
+-      var v = $('view-' + t);
+-      if (t === name) v.classList.add('active'); else v.classList.remove('active');
+-    });
+-    $('app').classList.toggle('detecting', name === 'detect');
+-    var btns = document.querySelectorAll('.nav-btn');
+-    for (var i = 0; i < btns.length; i++) {
+-      var selected = btns[i].getAttribute('data-tab') === name;
+-      btns[i].classList.toggle('active', selected);
+-      if (selected) btns[i].setAttribute('aria-current', 'page');
+-      else btns[i].removeAttribute('aria-current');
+-    }
+-    if (name === 'library') renderLibrary();
+-    if (name === 'playlists') {
+-      renderPlaylists();
+-      restorePlaylistScroll();
+-    } else {
+-      renderPlaylistUndo();
+-      $('main').scrollTop = 0;
+-    }
++  function showTab(name, trigger) {
++    if (name === 'detect') navigation.secondary(name, null, trigger);
++    else navigation.tab(name);
++  }
++
++  function routeHeading(entry) {
++    return $(entry.tab === 'playlists' ? (entry.id ? 'pl-title' : 'pl-index-title') :
++      entry.tab === 'metro' ? 'now-title' : entry.tab + '-title');
++  }
++
++  function renderCompact() {
++    if (!shell || !navigation) return;
++    if (shell.renderTransport(run.tab, transportView, $('now-title').textContent, music.bpm)) {
++      navigation.focus(isModalOpen() ? ($('modal-title') || $('modal-card')) : routeHeading(navigation.current()), true);
++    }
++  }
++
++  function renderRoute(entry, previous) {
++    if (previous && previous.tab === 'detect' && entry.tab !== 'detect' && window.BpmDetector) window.BpmDetector.onLeave();
++    if (entry.tab === 'playlists' && playlistView.detailId !== entry.id) {
++      playlistView.detailId = entry.id;
++      playlistView.editing = false;
++    }
++    $('app').classList.toggle('detecting', entry.tab === 'detect');
++    run.tab = entry.tab;
++    run.plOpen = entry.id;
++    shell.renderRoute(entry, previous);
++    if (entry.tab === 'library') renderLibrary();
++    if (entry.tab === 'playlists') renderPlaylists();
++    else renderPlaylistUndo();
++    renderCompact();
+   }
+ 
+   /* ================= modales ================= */
+@@ -722,7 +697,7 @@
+     var card = $('modal-card');
+     card.classList.toggle('pl-dialog', run.tab === 'playlists');
+     card.classList.toggle('pl-picker', !!(options && options.picker));
+-    card.innerHTML = html;
++    card.innerHTML = '<button type="button" class="shell-stop" id="modal-stop" data-action="transport-stop">Detener</button>' + html;
+     card.removeAttribute('aria-label');
+     card.removeAttribute('aria-labelledby');
+     card.removeAttribute('aria-describedby');
+@@ -735,6 +710,8 @@
+     if ($('modal-question')) card.setAttribute('aria-describedby', 'modal-question');
+     $('modal').classList.remove('hidden');
+     sizePickerForKeyboard();
++    renderCompact();
++    navigation.modalChanged();
+     var initial = options && options.focus ? card.querySelector(options.focus) : null;
+     (initial || heading || card).focus();
+     $('app').setAttribute('aria-hidden', 'true');
+@@ -750,6 +727,7 @@
+     if (modalTrigger && document.contains(modalTrigger)) focusWithoutScroll(modalTrigger);
+     $('main').scrollTop = modalScroll;
+     modalTrigger = null;
++    navigation.modalChanged();
+   }
+   function isModalOpen() { return !$('modal').classList.contains('hidden'); }
+   function setErr(msg) { var e = $('f-err'); if (e) e.textContent = msg; }
+@@ -772,19 +750,13 @@
+     if (isModalOpen() && !$('modal-card').contains(e.target)) $('modal-card').focus();
+   });
+   document.addEventListener('keydown', function (e) {
+-    if (!isModalOpen()) {
+-      if (e.key === 'Escape' && cancelPlaylistDrag()) e.preventDefault();
+-      return;
+-    }
+-    if (e.key === 'Escape') {
+-      e.preventDefault();
+-      closeModal();
+-    } else if (e.key === 'Enter' && e.target.id === 'f-text' && modalApi.ok) {
++    if (!isModalOpen()) return;
++    if (e.key === 'Enter' && e.target.id === 'f-text' && modalApi.ok) {
+       e.preventDefault();
+       modalApi.ok();
+     } else if (e.key === 'Tab') {
+       var card = $('modal-card');
+-      var items = card.querySelectorAll('button:enabled, input:enabled, select:enabled, textarea:enabled');
++      var items = card.querySelectorAll('button:enabled:not([hidden]), input:enabled, select:enabled, textarea:enabled');
+       if (!items.length) { e.preventDefault(); return; }
+       var first = items[0], last = items[items.length - 1], active = document.activeElement;
+       if (e.shiftKey && (active === first || active === card || active.id === 'modal-title')) {
+@@ -1056,7 +1028,6 @@
+           var duplicate = createPlaylist(name, pl.songIds, pl.appearance);
+           if (!duplicate) return false;
+           return function () {
+-            rememberPlaylistScroll();
+             openPlaylist(duplicate.id);
+             announcePlaylist('Playlist duplicada');
+           };
+@@ -1069,10 +1040,9 @@
+           })) return;
+           closeModal();
+           discardPlaylistUndo(pl.id);
+-          delete playlistView.detailScroll[pl.id];
+           syncListIndex();
+           renderMetro();
+-          openPlaylist(null);
++          navigation.prune();
+           announcePlaylist('Playlist eliminada');
+         });
+       }
+@@ -1155,6 +1125,7 @@
+ 
+     var m = el.getAttribute('data-m');
+     if (m) { if (modalApi[m]) modalApi[m](el); return; }
++    if (el.getAttribute('data-action') === 'transport-stop') { command('stop'); return; }
+     if (isModalOpen()) return;
+ 
+     var tab = el.getAttribute('data-tab');
+@@ -1169,8 +1140,12 @@
+     var open = run.plOpen ? plById(run.plOpen) : null;
+ 
+     switch (act) {
++      case 'transport-return':
++        if (run.tab === 'detect') navigation.back();
++        else navigation.secondary('metro');
++        break;
+       case 'toggle-play': togglePlay(); break;
+-      case 'open-detect': if (window.BpmDetector) window.BpmDetector.open(); break;
++      case 'open-detect': if (window.BpmDetector) window.BpmDetector.open(el); break;
+       case 'detect-close': if (window.BpmDetector) window.BpmDetector.close(); break;
+       case 'edit-bpm': bpmModal(el); break;
+       case 'save-tempo':
+@@ -1182,20 +1157,18 @@
+       case 'next-song': stepList(1); break;
+       case 'add-song': songForm(null, { bpm: 100, beats: 4 }, false, el); break;
+       case 'backup': backupModal(el); break;
+-      case 'load-song': loadSong(id); showTab('metro'); break;
++      case 'load-song': loadSong(id); navigation.secondary('metro', null, el); break;
+       case 'song-menu': songMenu(id, el); break;
+       case 'new-playlist': newPlaylist(function (p) { openPlaylist(p.id); }, el); break;
+-      case 'open-playlist': if (plById(id)) openPlaylist(id); break;
++      case 'open-playlist': if (plById(id)) openPlaylist(id, el); break;
+       case 'pl-back': backToPlaylistIndex(); break;
+       case 'pl-menu': if (open) playlistMenu(open, el); break;
+-      case 'pl-play': if (open) playFromList(open.id, 0); break;
++      case 'pl-play': if (open) playFromList(open.id, 0, el); break;
+       case 'pl-library':
+-        playlistView.fromLibrary = true;
+-        showTab('library');
+-        focusWithoutScroll(document.querySelector('#view-library [data-action="add-song"]'));
++        navigation.secondary('library', document.querySelector('#view-library [data-action="add-song"]'), el);
+         break;
+       case 'pl-add-songs': if (open) pickSongsModal(open, el); break;
+-      case 'pl-play-from': if (open && !playlistView.editing) playFromList(open.id, idx); break;
++      case 'pl-play-from': if (open && !playlistView.editing) playFromList(open.id, idx, el); break;
+       case 'pl-edit':
+         if (open) {
+           var top = $('main').scrollTop;
+@@ -1221,33 +1194,33 @@
+   $('search').addEventListener('input', function (e) { run.search = e.target.value; renderLibrary(); });
+   $('sort').addEventListener('change', function (e) { run.sort = e.target.value; renderLibrary(); });
+ 
+-  /* botón "atrás" de Android (si el plugin App está disponible) */
+-  function onBack() {
+-    if (isModalOpen()) { closeModal(); return; }
+-    if (cancelPlaylistDrag()) return;
+-    if (run.tab === 'detect') { if (window.BpmDetector) window.BpmDetector.close(); return; }
+-    if (run.tab === 'playlists' && run.plOpen) { backToPlaylistIndex(); return; }
+-    if (run.tab === 'library' && playlistView.fromLibrary) { showTab('playlists'); return; }
+-    if (run.tab !== 'metro') { showTab('metro'); return; }
+-    try { window.Capacitor.Plugins.App.exitApp(); } catch (e) {}
+-  }
+-  try {
+-    if (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App) {
+-      window.Capacitor.Plugins.App.addListener('backButton', onBack);
+-    }
+-  } catch (e) {}
++  function installNavigation() {
++    var capacitor = window.Capacitor;
++    var android = capacitor && capacitor.getPlatform && capacitor.getPlatform() === 'android' &&
++      capacitor.Plugins && capacitor.Plugins.App;
++    shell = window.SetlistShell.create(document, window.SetlistMotion);
++    return window.SetlistNavigation.create({
++      home: preferences.get().startTab, android: android, scroller: $('main'),
++      view: function (entry) { return $('view-' + entry.tab); },
++      heading: routeHeading, render: renderRoute, animate: shell.animate,
++      cancelGesture: function () { return cancelPlaylistDrag() || dragEnd(); }, modalOpen: isModalOpen, closeModal: closeModal,
++      exists: function (id) { return !!plById(id); }
++    });
++  }
+ 
+   window.SetlistTempo = {
+     setBpm: setBpm,
+ applyCatalogBpm: applyCatalogBpm,
+     showTab: showTab,
++    back: function () { return navigation.back(); },
+     toast: toast,
+     tempoName: tempoName,
+     preferences: preferences
+   };
+ 
+   /* ================= arranque ================= */
+-  window.addEventListener('pagehide', function () {
++  window.addEventListener('pagehide', function (event) {
++    if (!event.persisted) navigation.dispose();
+     transport.dispose();
+     flushSession();
+   });
+@@ -1276,7 +1249,7 @@
+     state = { songs: opened.value.songs, playlists: opened.value.playlists };
+     music.restore(opened.value);
+     if (music.currentId && !songById(music.currentId)) music.currentId = null;
+-    if (run.plOpen && !plById(run.plOpen)) run.plOpen = null;
++    navigation.prune();
+     syncListIndex();
+     renderBeats();
+     renderAll();
+@@ -1285,6 +1258,7 @@
+   buildTicks();
+   renderBeats();
+   renderAll();
+-  showTab(preferences.get().startTab);
++  navigation = installNavigation();
++  renderCompact();
+   if (opened.status === 'invalid' || opened.status === 'unavailable') reportStorageFailure(opened.status);
+ })();
+diff --git a/www/index.html b/www/index.html
+--- a/www/index.html
++++ b/www/index.html
+@@ -8,6 +8,7 @@
+ <link rel="stylesheet" href="css/tokens.css">
+ <link rel="stylesheet" href="style.css">
+ <link rel="stylesheet" href="css/base.css">
++<link rel="stylesheet" href="css/shell.css">
+ </head>
+ <body>
+ <div id="app">
+@@ -97,7 +98,7 @@
+     <!-- ============ BIBLIOTECA ============ -->
+     <section id="view-library" class="view">
+       <div class="view-head">
+-        <h2>Biblioteca</h2>
++        <h2 id="library-title" tabindex="-1">Biblioteca</h2>
+         <div>
+           <button class="btn small" data-action="backup">Respaldo</button>
+           <button class="btn small primary" data-action="add-song">+ Canci&oacute;n</button>
+@@ -280,11 +281,24 @@
+     <div class="pl-undo-card"><span>Canción retirada</span><button class="btn small" data-action="pl-undo">Deshacer</button></div>
+   </div>
+ 
+-  <nav id="nav">
+-    <button class="nav-btn active" data-tab="metro"><span class="nav-ic">&#9201;</span><span>Metr&oacute;nomo</span></button>
+-    <button class="nav-btn" data-tab="library"><span class="nav-ic">&#9835;</span><span>Biblioteca</span></button>
+-    <button class="nav-btn" data-tab="playlists"><span class="nav-ic">&#9776;</span><span>Playlists</span></button>
+-  </nav>
++  <div id="studio-dock">
++    <div id="compact-transport" role="group" aria-label="Transporte del metrónomo" hidden>
++      <button type="button" class="compact-return" data-action="transport-return" aria-label="Volver al metrónomo" aria-describedby="compact-title compact-bpm compact-status">
++        <span data-shell-icon="drum"></span>
++        <span class="compact-copy">
++          <strong id="compact-title"></strong>
++          <span class="compact-meta"><span id="compact-bpm"></span><span id="compact-status"></span></span>
++        </span>
++      </button>
++      <button type="button" class="shell-stop" data-action="transport-stop"><span data-shell-icon="square"></span>Detener</button>
++    </div>
++    <nav id="nav" aria-label="Navegación principal">
++      <button type="button" class="nav-btn active" data-tab="metro"><span data-shell-icon="drum"></span><span>Metrónomo</span></button>
++      <button type="button" class="nav-btn" data-tab="library"><span data-shell-icon="library"></span><span>Biblioteca</span></button>
++      <button type="button" class="nav-btn" data-tab="playlists"><span data-shell-icon="list-music"></span><span>Playlists</span></button>
++      <span id="nav-indicator" aria-hidden="true"></span>
++    </nav>
++  </div>
+ </div>
+ 
+ <div id="modal" class="modal hidden"><div id="modal-card" class="modal-card" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+@@ -300,6 +314,8 @@
+ <script src="core/music.js"></script>
+ <script src="audio/web.js"></script>
+ <script src="audio/playback.js"></script>
++<script src="ui/navigation.js"></script>
++<script src="ui/shell.js"></script>
+ <script src="app.js"></script>
+ <script>
+ (function () {
+diff --git a/www/style.css b/www/style.css
+--- a/www/style.css
++++ b/www/style.css
+@@ -26,18 +26,6 @@
+ #main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 14px 16px 18px; }
+ .view { display: none; max-width: 520px; margin: 0 auto; }
+ .view.active { display: block; }
+-
+-/* ---------- navegación ---------- */
+-#nav {
+-  display: flex; background: var(--s1); border-top: 1px solid var(--line);
+-  padding-bottom: env(safe-area-inset-bottom);
+-}
+-.nav-btn {
+-  flex: 1; padding: 9px 4px 8px; color: var(--mu); font-size: 12px;
+-  display: flex; flex-direction: column; align-items: center;
+-}
+-.nav-btn .nav-ic { font-size: 20px; line-height: 24px; }
+-.nav-btn.active { color: var(--ac); }
+ 
+ /* ---------- botones ---------- */
+ .btn {
+@@ -283,7 +271,6 @@
+ }
+ 
+ /* ---------- detector de BPM ---------- */
+-#app.detecting #nav { display: none; }
+ #app.detecting #main { padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+ 
+ .detect-entry {
+diff --git a/www/bpm/detector.js b/www/bpm/detector.js
+--- a/www/bpm/detector.js
++++ b/www/bpm/detector.js
+@@ -14,7 +14,6 @@
+   var reader = null;
+   var decodeContext = null;
+   var requestSeq = 0;
+-  var triggerEl = null;
+ var analysisTimer = null;
+ var analyzedSeconds = 0;
+ var analyzedWholeTrack = false;
+@@ -61,35 +60,15 @@
+ 
+   function isCurrent(req) { return req === requestSeq && state === 'analyzing'; }
+ 
+-  function open() {
+-    if (!els.section) return;
+-    if (document.activeElement && document.activeElement !== document.body) triggerEl = document.activeElement;
+-    resetAll();
+-    window.SetlistTempo.showTab('detect');
+-    document.title = 'Detector de BPM · Setlist Tempo';
+-    setTimeout(function () { if (els.title) els.title.focus(); }, 0);
++  function open(trigger) {
++    if (els.section) window.SetlistTempo.showTab('detect', trigger);
+   }
+ 
+   function close() {
+-    if (!els.section) return;
+-    var previous = triggerEl;
+-    triggerEl = null;
+-    window.SetlistTempo.showTab('metro');
+-    document.title = 'Setlist Tempo';
+-    setTimeout(function () {
+-      if (previous && document.body.contains(previous) && typeof previous.focus === 'function') {
+-        previous.focus();
+-      } else {
+-        var entry = document.querySelector('[data-action="open-detect"]');
+-        if (entry) entry.focus();
+-      }
+-    }, 30);
+-  }
+-
+-  function onLeave() {
+-    resetAll();
+-    document.title = 'Setlist Tempo';
+-  }
++    if (els.section && els.section.classList.contains('active')) window.SetlistTempo.back();
++  }
++
++  function onLeave() { resetAll(); }
+ 
+   function resetAll() {
+ if (Y && Y.reset) Y.reset();
+@@ -210,7 +189,7 @@
+     var action = findAction(event.target);
+     if (!action) return;
+     if (action === 'detect-analyze') { startAnalysis(); return; }
+-if (action === 'detect-source-file') { setSource('file'); if (els.file) setTimeout(function () { els.file.focus(); }, 0); return; }
++if (action === 'detect-source-file') { setSource('file'); if (els.file) els.file.focus(); return; }
+     if (action === 'detect-cancel') { cancelAnalysis(); return; }
+     if (action === 'detect-another') { startAnother(); return; }
+     if (action === 'detect-half') { adjustCurrent(0.5); return; }
+@@ -516,4 +495,4 @@
+ 
+   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+   else init();
+-})();
++})();
+\ No newline at end of file
+diff --git a/tests/studio.browser.cjs b/tests/studio.browser.cjs
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -357,7 +357,7 @@
+   }
+ });
+ 
+-test('los viewports Q15 mantienen las dimensiones de estructura del corte anterior', async t => {
++test('Q15 conserva el área musical y verifica la geometría de la cápsula', async t => {
+   const { page } = await openApp(t);
+   const observed = [];
+   for (const viewport of viewportSet) {
+@@ -387,10 +387,12 @@
+     for (let index = 0; index < baseline.length; index++) {
+       assert.deepEqual(observed[index].viewport, baseline[index].viewport);
+       for (const selector of Object.keys(baseline[index]).filter(key => key.startsWith('#') || key.startsWith('.'))) {
++        if (selector === '#nav') continue; // Capsule dimensions are measured independently.
+         const before = baseline[index][selector];
+         const after = observed[index][selector];
+         assert.ok(after, `${selector} remains present at ${JSON.stringify(viewportSet[index])}`);
+         for (const key of ['x', 'y', 'width', 'height']) {
++          if (selector === '#main' && key === 'height') continue; // The dock reserves additional flow space.
+           if (selector === '.view.active' && key === 'height') {
+             const delta = Number((after[key] - before[key]).toFixed(2));
+             if (Math.abs(delta) > 2) {
+@@ -1037,3 +1039,144 @@
+     starts: 1, stops: 1, releases: 1, closes: 1
+   });
+ });
++
++test('Q5 · Atrás web vuelve al disparador del detector y conserva historial externo', async t => {
++  const { page } = await openApp(t);
++  await page.goto(origin + '/origen-sintetico');
++  await page.goto(origin);
++  const start = await page.evaluate(() => history.length);
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-tab="metro"]').click();
++  await page.locator('[data-action="open-detect"]').click();
++  await page.locator('#detect-title:focus').waitFor();
++  await page.goBack();
++  await page.locator('[data-action="open-detect"]:focus').waitFor();
++  assert.equal(await page.evaluate(() => history.state.depth), 0);
++  assert.equal(await page.evaluate(() => history.length), start + 1);
++  await page.goBack();
++  assert.equal(new URL(page.url()).pathname, '/origen-sintetico');
++});
++
++test('Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal', async t => {
++  const { page, externalRequests } = await openApp(t);
++  await page.evaluate(() => {
++    if (window.AudioContext || window.webkitAudioContext) return;
++    window.AudioContext = function () {
++      return { state: 'running', currentTime: 0,
++        createGain: () => ({ gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} }),
++        createOscillator: () => ({ frequency: {}, connect() {}, disconnect() {}, start() {}, stop() {} })
++      };
++    };
++  });
++  await page.locator('#btn-play').click();
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('#compact-transport').waitFor();
++  assert.equal(await page.locator('#compact-bpm').textContent(), '100 BPM');
++  const sizes = new Set(['320x568', '390x844', '768x1024', '1024x768']);
++  for (const viewport of viewportSet) {
++    await page.setViewportSize(viewport);
++    const rects = await page.evaluate(() => {
++      const main = document.querySelector('#main').getBoundingClientRect();
++      return [...document.querySelectorAll('#compact-transport button, #nav button')].map(button => {
++        const rect = button.getBoundingClientRect();
++        return { height: rect.height, width: rect.width, inside: rect.left >= 0 && rect.right <= innerWidth &&
++          rect.bottom <= innerHeight && rect.top >= main.bottom };
++      });
++    });
++    assert.ok(rects.every(rect => rect.inside && rect.height >= 48 && rect.width >= 48), JSON.stringify({ viewport, rects }));
++    const size = viewport.width + 'x' + viewport.height;
++    if (sizes.has(size) && process.env.SETLIST_SHELL_CAPTURES) {
++      await page.screenshot({ path: path.join(process.env.SETLIST_SHELL_CAPTURES, engine + '-' + size + '.png'),
++        animations: 'disabled' });
++    }
++  }
++  await page.setViewportSize({ width: 320, height: 568 });
++  const largerText = await page.addStyleTag({ content: '#studio-dock { --type-meta-compact: 24px; --type-meta: 26px; } .compact-return { font-size: 32px; }' });
++  await page.locator('.compact-return').focus();
++  await page.keyboard.press('Tab');
++  await page.locator('#compact-transport [data-action="transport-stop"]:focus').waitFor();
++  const enlarged = await page.evaluate(() => [...document.querySelectorAll('#studio-dock button')].map(node => {
++    const rect = node.getBoundingClientRect();
++    return { label: node.textContent.trim(), right: rect.right, bottom: rect.bottom, width: node.clientWidth, scrollWidth: node.scrollWidth, fits: rect.right <= innerWidth && rect.bottom <= innerHeight && node.scrollWidth <= node.clientWidth + 1 };
++  }));
++  assert.ok(enlarged.every(control => control.fits), JSON.stringify(enlarged));
++  await largerText.evaluate(node => node.remove());
++
++  await page.setViewportSize({ width: 390, height: 844 });
++  await page.locator('[data-action="add-song"]').click();
++  await page.locator('#modal-stop').click();
++  await page.locator('#compact-transport').waitFor({ state: 'hidden' });
++  assert.equal(await page.locator('#modal').isVisible(), true);
++  await page.keyboard.press('Escape');
++  await page.locator('[data-action="add-song"]:focus').waitFor();
++  assert.deepEqual(externalRequests, []);
++  await page.locator('[data-tab="metro"]').click();
++  await page.locator('#btn-play').click();
++  const immediate = await page.evaluate(() => {
++    document.querySelector('[data-tab="playlists"]').click();
++    const compact = document.getElementById('compact-transport');
++    const visibleBeforeStop = !compact.hidden;
++    compact.querySelector('[data-action="transport-stop"]').click();
++    return { visibleBeforeStop, hiddenAfterStop: compact.hidden };
++  });
++  assert.deepEqual(immediate, { visibleBeforeStop: true, hiddenAfterStop: true });
++});
++test('Q5 · navegación rápida conserva búsqueda, foco, scroll y contexto de playlist', async t => {
++  const songs = Array.from({ length: 32 }, (_, i) => ({ id: 'song-' + i, title: 'Tema ensayo ' + i, bpm: 100, beats: 4 }));
++  const raw = JSON.stringify({ songs, playlists: [{ id: 'ensayo', name: 'Ensayo', songIds: songs.map(song => song.id) }] });
++  const { page } = await openApp(t, { width: 390, height: 568 }, false, false, { raw, prefs: { motion: { profile: 'full' } } });
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('#search').fill('ensayo');
++  await page.locator('#sort').selectOption('bpm');
++  await page.locator('#main').evaluate(node => { node.scrollTop = 440; });
++  const initialScroll = await page.locator('#main').evaluate(node => node.scrollTop);
++  await page.evaluate(() => {
++    for (const tab of ['playlists', 'library', 'playlists', 'library', 'playlists']) {
++      document.querySelector('[data-tab="' + tab + '"]').click();
++    }
++  });
++  await page.locator('[data-action="open-playlist"]').click();
++  await page.locator('[data-index="2"][data-action="pl-play-from"]').click();
++  await page.locator('#now-title:focus').waitFor();
++  await page.keyboard.press('Escape');
++  await page.locator('[data-index="2"][data-action="pl-play-from"]:focus').waitFor();
++  await page.locator('[data-tab="library"]').click();
++  assert.equal(await page.locator('#search').inputValue(), 'ensayo');
++  assert.equal(await page.locator('#sort').inputValue(), 'bpm');
++  assert.equal(await page.locator('#main').evaluate(node => node.scrollTop), initialScroll);
++  assert.equal(await page.locator('.view.active').count(), 1);
++  assert.equal(await page.locator('#nav [aria-current="page"]').count(), 1);
++});
++
++test('Q5 · Android simulado registra Atrás una vez y entrega la raíz a minimizar', async t => {
++  const context = await browser.newContext({ serviceWorkers: 'block' });
++  t.after(() => context.close());
++  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
++  await context.addInitScript(() => {
++    window.navNative = { registered: 0, minimized: 0, removed: 0 };
++    window.Capacitor = { getPlatform: () => 'android', Plugins: { App: {
++      addListener(name, callback) {
++        if (name === 'backButton') {
++          window.navNative.registered++;
++          window.nativeBack = callback;
++        }
++        return Promise.resolve({ remove() { window.navNative.removed++; } });
++      },
++      minimizeApp() { window.navNative.minimized++; }
++    } } };
++  });
++  const page = await context.newPage();
++  await page.goto(origin);
++  const start = await page.evaluate(() => history.length);
++  await page.locator('[data-tab="library"]').click();
++  await page.locator('[data-action="add-song"]').click();
++  await page.evaluate(() => window.nativeBack());
++  await page.locator('#modal').waitFor({ state: 'hidden' });
++  await page.evaluate(() => window.nativeBack());
++  await page.locator('#view-metro.active').waitFor();
++  await page.keyboard.press('Escape');
++  assert.equal(await page.evaluate(() => window.navNative.minimized), 0);
++  await page.evaluate(() => window.nativeBack());
++  assert.deepEqual(await page.evaluate(() => ({ ...window.navNative, length: history.length })),
++    { registered: 1, minimized: 1, removed: 0, length: start });
++});
+diff --git a/docs/studio-edition/10-PROGRESS.md b/docs/studio-edition/10-PROGRESS.md
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -6,7 +6,7 @@
+ |---|---|---|---|
+ |F0 Definición del producto|0.1 y 0.2 aceptadas, 0.3 aplazada|0.1 ← —<br>0.2 ← 0.1<br>0.3 ← 0.2|Paridad, estrategia de firma e infraestructura|
+ |F1 Fundamentos y marca|1.1 y 1.2 integradas técnicamente. 1.3 y 1.4 verificadas en escritorio. Validación física y aceptación pendientes.|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
+-|F2 Shell y navegación|2.1 en revisión independiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
++|F2 Shell y navegación|2.1 integrada técnicamente · 2.2 en revisión independiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
+ |F3 Metrónomo|Pendiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
+ |F4 Audio y reproducción persistente|Pendiente|4.1 ← 3.2<br>4.2 ← 4.1<br>4.3 ← 4.2|Audio físico y bloqueo|
+ |F5 Modo escenario|Pendiente|5.1 ← 4.3<br>5.2 ← 5.1|Ensayo en dos ejes|
+@@ -31,8 +31,8 @@
+ |1.2|Integrada técnicamente · pendiente física y de aceptación|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff incremental](evidence/1.2/review-delta.patch) · ff29fb9|Dictamen técnico independiente favorable|El propietario autorizó la integración técnica de 1.2 el 2026-12-13. Validaciones físicas pendientes.|— / —|
+ |1.3|Verificada en escritorio · integración técnica autorizada; aceptación y física pendientes|S|[Revisión independiente](evidence/1.3/review.md) · [diff de revisión](evidence/1.3/review-delta.patch)|Dictamen técnico favorable|El propietario autorizó integrar técnicamente 1.3 el 2026-12-14. Validaciones físicas pendientes.|— / —|
+ |1.4|Verificada en escritorio · validación física y aceptación pendientes|S|[Revisión independiente](evidence/1.4/review.md) · [diff incremental](evidence/1.4/review-delta.patch) · [avisos npm](evidence/1.4/security-review.md)|Dictamen técnico favorable|Anime.js fuera del arranque. Validación física de Haptics pendiente.|— / —|
+-|2.1|En revisión independiente|S|[Q0, Q2 y Q8](evidence/2.1/README.md) · [diff incremental](evidence/2.1/incremental.patch)|Pendiente|Solo 2.1. Aceptación definitiva pendiente.|— / —|
+-|2.2|Pendiente|S|—|—|—|— / —|
++|2.1|Integrada técnicamente · física y aceptación pendientes|S|[Q0, Q2 y Q8](evidence/2.1/README.md) · [diff incremental](evidence/2.1/2-1-incremental.patch)|[Dictamen técnico favorable en escritorio](evidence/2.1/review.md)|Integración autorizada para 2.2. Escucha, latencia y recuperación físicas pendientes.|— / —|
++|2.2|En revisión independiente|S|[Q0, Q5 y Q15](evidence/2.2/README.md) · [diff incremental](evidence/2.2/incremental.patch)|Pendiente|Revisión física y aceptación pendientes.|— / —|
+ |2.3|Pendiente|T|—|—|—|— / —|
+ |3.1|Pendiente|D|—|—|—|— / —|
+ |3.2|Pendiente|T|—|—|—|— / —|
+@@ -199,3 +199,10 @@
+ Q0/Q2/Q8 · 78 unitarios, 54 casos Chromium y 52 aprobados en WebKit Windows, cero fallos y dos omisiones en WebKit (arrastre CDP y MP3 sintético). Chromium ejercitó Web Audio real. En WebKit se verificaron la degradación explícita y los casos de ciclo de vida con adaptadores. La matriz, los resultados rojo/verde y el [diff de revisión](evidence/2.1/review-delta.patch) se detallan en el [dictamen](evidence/2.1/review.md).
+ 
+ 2.1 queda con revisión técnica de escritorio completada. Quedan pendientes la escucha, latencia y recuperación físicas en Android/WebView y Safari, y la aceptación del propietario. Sin avance a 2.2.
++
++
++### Integración técnica de 2.1 y ejecución de 2.2 · 2026-12-14
++
++El propietario autorizó la integración técnica de 2.1 tras el dictamen favorable de escritorio. Permanecen pendientes la escucha, latencia y recuperación físicas en Android/WebView y Safari, y la aceptación.
++
++2.2 centraliza navegación, Atrás, Escape, foco y scroll. La cápsula y el compacto usan el transporte de 2.1. Detener sigue disponible en los diálogos existentes y se entrega directamente al transporte. La [evidencia de 2.2](evidence/2.2/README.md) incluye resultados por motor, capturas y omisiones. **2.2 En revisión independiente.**
+diff --git a/www/ui/navigation.js b/www/ui/navigation.js
+new file mode 100644
+--- /dev/null
++++ b/www/ui/navigation.js
+@@ -0,0 +1,236 @@
++(function (window) {
++  'use strict';
++
++  var roots = ['metro', 'library', 'playlists'];
++  function model(home) {
++    var visits = [home], details = Object.create(null), secondary = [];
++    function rootEntry(tab) { return { tab: tab, id: details[tab] || null }; }
++    function current() { return secondary[secondary.length - 1] || rootEntry(visits[visits.length - 1]); }
++    return {
++      current: current,
++      tab: function (tab) {
++        if (roots.indexOf(tab) < 0 || (!secondary.length && current().tab === tab)) return;
++        secondary = [];
++        if (tab === home) visits = [home];
++        else visits = visits.filter(function (item) { return item !== tab; }).concat(tab);
++      },
++      detail: function (id) { if (current().tab === 'playlists') details.playlists = id; },
++      secondary: function (tab) {
++        if (current().tab !== tab) secondary.push({ tab: tab, id: null, secondary: true });
++      },
++      prune: function (exists) { if (details.playlists && !exists(details.playlists)) details.playlists = null; },
++      back: function () {
++        if (secondary.length) secondary.pop();
++        else if (current().id) details[current().tab] = null;
++        else if (visits.length > 1) visits.pop();
++        else return false;
++        return true;
++      },
++      depth: function () {
++        return visits.length - 1 + secondary.length + Number(!!details.playlists && visits.indexOf('playlists') >= 0);
++      },
++      save: function () {
++        return { visits: visits.slice(), playlist: details.playlists || null, secondary: secondary.slice() };
++      },
++      restore: function (saved) {
++        visits = saved.visits.slice(); details.playlists = saved.playlist; secondary = saved.secondary.slice();
++      }
++    };
++  }
++
++  function create(options) {
++    var route = model(options.home), history = window.history;
++    var marker = 'setlist-navigation:' + Date.now(), scrollMode, depth = 0, pending = false, disposed = false, consuming = false;
++    var contexts = Object.create(null), app = options.android, nativeListener;
++    var scroller = options.scroller, document = window.document, gesture = false, observer;
++    var current = route.current();
++    function key(entry) { return JSON.stringify([entry.tab, entry.id, !!entry.secondary]); }
++    function activeIn(view, node) { return node && view.contains(node) && !node.closest('[hidden],.hidden'); }
++    function logical(node) {
++      if (node.id) return ['id', node.id];
++      return ['action', node.getAttribute('data-action'), node.getAttribute('data-id'), node.getAttribute('data-index')];
++    }
++    function resolve(view, identity) {
++      if (!identity) return null;
++      if (identity[0] === 'id') return document.getElementById(identity[1]);
++      var candidates = view.querySelectorAll('[data-action]');
++      for (var i = 0; i < candidates.length; i++) {
++        if (JSON.stringify(logical(candidates[i])) === JSON.stringify(identity)) return candidates[i];
++      }
++      return null;
++    }
++    function capture(entry, trigger) {
++      var view = options.view(entry), focus = trigger || document.activeElement, top = scroller.scrollTop;
++      var rows = view.querySelectorAll('.list button[data-action][data-id], .list button[data-action][data-index]');
++      var bounds = scroller.getBoundingClientRect(), anchor;
++      for (var i = 0; i < rows.length; i++) {
++        var box = rows[i].getBoundingClientRect();
++        if (box.height && box.bottom > bounds.top && box.top < bounds.bottom) {
++          anchor = { key: logical(rows[i]), offset: box.top - bounds.top };
++          break;
++        }
++      }
++      var focusBounds = activeIn(view, focus) && focus.getBoundingClientRect();
++      var visibleFocus = focusBounds && focusBounds.bottom > bounds.top && focusBounds.top < bounds.bottom;
++      contexts[key(entry)] = { focus: visibleFocus ? logical(focus) : null, anchor: anchor, top: top };
++    }
++    function focus(node, reveal) {
++      if (!node) return;
++      var top = scroller.scrollTop;
++      node.focus({ preventScroll: true });
++      scroller.scrollTop = top;
++      if (reveal && scroller.contains(node)) {
++        var box = node.getBoundingClientRect(), bounds = scroller.getBoundingClientRect();
++        if (box.top < bounds.top) scroller.scrollTop += box.top - bounds.top;
++        else if (box.bottom > bounds.bottom) scroller.scrollTop += box.bottom - bounds.bottom;
++      }
++    }
++    function visibleControl(view) {
++      var bounds = scroller.getBoundingClientRect();
++      var buttons = view.querySelectorAll('.list button:not(:disabled)');
++      for (var i = 0; i < buttons.length; i++) {
++        var rect = buttons[i].getBoundingClientRect();
++        if (rect.height && rect.top >= bounds.top && rect.bottom <= bounds.bottom) return buttons[i];
++      }
++      return null;
++    }
++    function render(target, first, trigger) {
++      var next = route.current(), previous = current;
++      if (!first && key(next) === key(previous)) return;
++      if (!first) {
++        if (options.cancelGesture()) gesture = false;
++        capture(previous, trigger);
++      }
++      current = next;
++      options.render(next, first ? null : previous);
++      var view = options.view(next), context = contexts[key(next)];
++      var anchor = context && context.anchor && resolve(view, context.anchor.key);
++      scroller.scrollTop = context ? context.top : 0;
++      if (activeIn(view, anchor)) {
++        scroller.scrollTop += anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top - context.anchor.offset;
++      }
++      var remembered = context && resolve(view, context.focus);
++      if (!first) {
++        var control = activeIn(view, remembered) && !remembered.disabled ? remembered : null;
++        var anchorControl = context && context.top && !target && !control ? visibleControl(view) : null;
++        focus(target || control || anchorControl || options.heading(next), !anchorControl);
++      }
++      options.animate(next, first ? null : previous);
++    }
++    function record() { return { studioRoute: marker, depth: depth, route: route.save() }; }
++    function updateHistory() {
++      if (app || pending || disposed || consuming) return;
++      var desired = route.depth() + Number(options.modalOpen()) + Number(gesture);
++      if (desired < depth) {
++        pending = true;
++        history.go(desired - depth);
++      } else if (desired > depth) {
++        // Reopening a remembered detail can expose both its root and its detail.
++        var entries = [], cursor = model(options.home);
++        cursor.restore(route.save());
++        for (var index = desired; index > depth; index--) {
++          entries.unshift({ studioRoute: marker, depth: index, route: cursor.save() });
++          if (index <= route.depth()) cursor.back();
++        }
++        entries.forEach(function (entry) { history.pushState(entry, ''); });
++        depth = desired;
++      } else if (!history.state || JSON.stringify(history.state.route) !== JSON.stringify(route.save())) {
++        history.replaceState(record(), '');
++      }
++    }
++    function apply(change, target, trigger) {
++      change();
++      route.prune(options.exists);
++      render(target, false, trigger);
++      updateHistory();
++    }
++    function consume() {
++      if (options.cancelGesture()) { gesture = false; return true; }
++      if (options.modalOpen()) {
++        consuming = true;
++        try { options.closeModal(); } finally { consuming = false; }
++        return true;
++      }
++      if (!route.back()) return false;
++      route.prune(options.exists);
++      render();
++      return true;
++    }
++    function back() {
++      var consumed = consume();
++      if (consumed) updateHistory();
++      return consumed;
++    }
++    function pop(event) {
++      var next = event.state;
++      if (!next || next.studioRoute !== marker) return;
++      var previousDepth = depth;
++      depth = next.depth;
++      if (pending) pending = false;
++      else if (depth < previousDepth) {
++        for (var i = depth; i < previousDepth; i++) if (!consume()) break;
++      } else if (depth > previousDepth) {
++        route.restore(next.route);
++        route.prune(options.exists);
++        render();
++      }
++      updateHistory();
++    }
++    function escape(event) {
++      if (!event.defaultPrevented && !event.isComposing && event.key === 'Escape' && back()) event.preventDefault();
++    }
++    function deviceBack() {
++      if (!back() && typeof app.minimizeApp === 'function') {
++        try { Promise.resolve(app.minimizeApp()).catch(function () {}); } catch (error) {}
++      }
++    }
++    function remove(handle) { if (handle && handle.remove) Promise.resolve(handle.remove()).catch(function () {}); }
++
++    render(null, true);
++    document.addEventListener('keydown', escape);
++    if (app) {
++      try {
++        Promise.resolve(app.addListener('backButton', deviceBack)).then(function (handle) {
++          if (disposed) remove(handle);
++          else nativeListener = handle;
++        }, function () {});
++      } catch (error) {}
++    } else {
++      scrollMode = history.scrollRestoration;
++      if (scrollMode) history.scrollRestoration = 'manual';
++      history.replaceState(record(), '');
++      window.addEventListener('popstate', pop);
++      observer = new window.MutationObserver(function () {
++        var dragging = scroller.classList.contains('pl-drag-scroll') || scroller.classList.contains('tempo-gesture');
++        if (dragging !== gesture) { gesture = dragging; updateHistory(); }
++      });
++      observer.observe(scroller, { attributes: true, attributeFilter: ['class'] });
++    }
++    return {
++      current: function () { return current; },
++      tab: function (tab) { apply(function () { route.tab(tab); }); },
++      detail: function (id, trigger) { apply(function () { route.detail(id); }, null, trigger); },
++      secondary: function (tab, target, trigger) { apply(function () { route.secondary(tab); }, target, trigger); },
++      back: back,
++      prune: function () {
++        apply(function () {});
++        Object.keys(contexts).forEach(function (identity) {
++          var id = JSON.parse(identity)[1];
++          if (id && !options.exists(id)) delete contexts[identity];
++        });
++      },
++      focus: focus,
++      modalChanged: updateHistory,
++      dispose: function () {
++        disposed = true;
++        if (observer) observer.disconnect();
++        document.removeEventListener('keydown', escape);
++        window.removeEventListener('popstate', pop);
++        if (scrollMode) history.scrollRestoration = scrollMode;
++        remove(nativeListener);
++      }
++    };
++  }
++
++  window.SetlistNavigation = { model: model, create: create };
++})(window);
+diff --git a/www/ui/shell.js b/www/ui/shell.js
+new file mode 100644
+--- /dev/null
++++ b/www/ui/shell.js
+@@ -0,0 +1,85 @@
++(function (window) {
++  'use strict';
++
++  var titles = { metro: 'Metrónomo', library: 'Biblioteca', playlists: 'Playlists', detect: 'Detector de BPM' };
++  var statuses = { starting: 'Iniciando', playing: 'En reproducción', interrupted: 'Interrumpido', stopping: 'Deteniendo' };
++
++  function create(document, motion) {
++    function byId(id) { return document.getElementById(id); }
++    var nav = byId('nav'), compact = byId('compact-transport'), indicator = byId('nav-indicator');
++    var tabs = nav.querySelectorAll('[data-tab]');
++    Array.prototype.forEach.call(document.querySelectorAll('[data-shell-icon]'), function (node) {
++      if (!window.SetlistTempoIcons) return;
++      node.appendChild(window.SetlistTempoIcons.create(node.getAttribute('data-shell-icon'), { size: 20 }));
++    });
++
++    function animate(scope, category, node, frames) {
++      motion.run({
++        scope: scope, key: category, nodes: [node],
++        animate: function (job) {
++          if (!node.animate) { job.done(); return; }
++          var effect = node.animate(frames, { duration: job.duration, easing: 'ease-out' });
++          effect.onfinish = job.done;
++          job.addCleanup(function () { effect.onfinish = null; effect.cancel(); });
++        }
++      });
++    }
++    function renderRoute(next, previous) {
++      motion.cancel('route', 'navigation');
++      motion.cancel('nav', 'navigation');
++      Object.keys(titles).forEach(function (tab) {
++        var view = byId('view-' + tab), selected = next.tab === tab;
++        view.hidden = !selected;
++        view.classList.toggle('active', selected);
++      });
++      nav.hidden = next.tab === 'detect';
++      document.title = titles[next.tab] + ' · Setlist Tempo';
++      var index = -1, previousIndex = -1;
++      Array.prototype.forEach.call(tabs, function (button, i) {
++        var tab = button.getAttribute('data-tab');
++        if (previous && tab === previous.tab) previousIndex = i;
++        if (tab === next.tab) {
++          index = i;
++          button.setAttribute('aria-current', 'page');
++        } else button.removeAttribute('aria-current');
++        button.classList.toggle('active', tab === next.tab);
++      });
++      if (index >= 0) indicator.style.left = ((index + 0.5) * 100 / tabs.length) + '%';
++      if (previousIndex >= 0 && index >= 0 && previousIndex !== index) {
++        animate('nav', 'indicator', indicator, [
++          { transform: 'translateX(calc(-50% + ' + ((previousIndex - index) * nav.clientWidth / tabs.length) + 'px))' },
++          { transform: 'translateX(-50%)' }
++        ]);
++      }
++    }
++    function routeMotion(next, previous) {
++      if (!previous) return;
++      var category = next.id || previous.id ? 'detail' : 'screens';
++      var distance = motion.duration(category) === 120 ? 0 : (category === 'detail' ? 12 : 8);
++      if (previous.id && !next.id) distance = -distance;
++      animate('route', category, byId('view-' + next.tab), [
++        { opacity: 0.55, transform: 'translateX(' + distance + 'px)' },
++        { opacity: 1, transform: 'translateX(0px)' }
++      ]);
++    }
++    function renderTransport(tab, snapshot, title, fallbackBpm) {
++      var status = snapshot && statuses[snapshot.status];
++      var focused = document.activeElement;
++      compact.hidden = !status || tab === 'metro';
++      byId('studio-dock').classList.toggle('has-compact', !compact.hidden);
++      if (status) {
++        byId('compact-title').textContent = title;
++        byId('compact-bpm').textContent = (snapshot.config ? snapshot.config.bpm : fallbackBpm) + ' BPM';
++        if (byId('compact-status').textContent !== status) byId('compact-status').textContent = status;
++      }
++      var modalStop = byId('modal-stop');
++      var lostFocus = (compact.hidden && compact.contains(focused)) ||
++        (!status && modalStop === focused);
++      if (modalStop) modalStop.hidden = !status;
++      return lostFocus;
++    }
++    return { renderRoute: renderRoute, animate: routeMotion, renderTransport: renderTransport };
++  }
++
++  window.SetlistShell = { create: create };
++})(window);
+diff --git a/www/css/shell.css b/www/css/shell.css
+new file mode 100644
+--- /dev/null
++++ b/www/css/shell.css
+@@ -0,0 +1,101 @@
++/* The footer uses its own flex space so the focused row never sits under it. */
++#app { min-height: 0; }
++#main { min-height: 0; }
++#studio-dock {
++  flex: none;
++  padding: 0 12px 12px;
++  padding: 0 calc(12px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
++}
++#nav, #compact-transport { max-width: 496px; margin: 0 auto; }
++#nav {
++  position: relative;
++  display: flex;
++  min-height: 64px;
++  padding: 3px;
++  border-radius: 36px;
++  border: 1px solid var(--divider);
++  background: var(--surface);
++}
++#studio-dock [hidden], #modal-stop[hidden], #main > [hidden] { display: none; }
++.nav-btn {
++  display: flex;
++  flex: 1 1 0;
++  min-width: 0;
++  min-height: 56px;
++  padding: 5px 2px 9px;
++  flex-direction: column;
++  align-items: center;
++  justify-content: center;
++  border: 0;
++  border-radius: 32px;
++  background: transparent;
++  color: var(--muted);
++  font: var(--weight-bold) var(--type-meta-compact)/1.15 var(--font-body);
++  overflow-wrap: break-word;
++}
++.nav-btn > span:last-child { max-width: 100%; }
++.nav-btn.active { color: var(--action); background: var(--raised); }
++.nav-btn:active, .compact-return:active { background: var(--raised); }
++#nav-indicator {
++  position: absolute;
++  bottom: 4px;
++  width: 20px;
++  height: 2px;
++  border-radius: 2px;
++  transform: translateX(-50%);
++  background: var(--action);
++  pointer-events: none;
++}
++#compact-transport {
++  display: flex;
++  align-items: center;
++  min-height: 56px;
++  padding: 3px;
++  margin-bottom: 6px;
++  border: 1px solid var(--divider);
++  border-radius: var(--radius-row);
++  background: var(--raised);
++}
++.compact-return {
++  display: flex;
++  align-items: center;
++  text-align: left;
++  flex: 1 1 0;
++  min-width: 0;
++  min-height: 48px;
++  padding: 4px 8px;
++  border: 0;
++  border-radius: var(--radius-control);
++  background: transparent;
++  color: var(--text);
++}
++.compact-return [data-shell-icon] { display: flex; margin-right: 8px; color: var(--action); }
++.compact-copy { display: block; min-width: 0; }
++#compact-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
++.compact-meta { display: block; color: var(--muted); font-size: var(--type-meta-compact); overflow-wrap: break-word; }
++#compact-bpm { color: var(--action); white-space: nowrap; margin-right: 6px; }
++.shell-stop {
++  display: inline-flex;
++  align-items: center;
++  justify-content: center;
++  min-height: 48px;
++  min-width: 48px;
++  padding: 4px 8px;
++  color: var(--text);
++  background: var(--surface);
++  border: 1px solid var(--border-functional);
++  border-radius: var(--radius-control);
++  font: var(--weight-bold) var(--type-meta)/1.2 var(--font-body);
++}
++.shell-stop [data-shell-icon] { display: flex; margin-right: 4px; }
++.shell-stop:active { color: var(--text-on-action); background: var(--action); }
++#modal-stop { margin-bottom: 12px; }
++@media (orientation: landscape) and (max-height: 400px) {
++  #studio-dock { padding-bottom: 4px; padding-bottom: calc(4px + env(safe-area-inset-bottom)); }
++  #studio-dock.has-compact {
++    display: flex;
++    justify-content: center;
++    align-items: center;
++  }
++  #studio-dock.has-compact > * { flex: 1 1 0; margin: 0 3px; }
++}
+diff --git a/tests/2-2.test.js b/tests/2-2.test.js
+new file mode 100644
+--- /dev/null
++++ b/tests/2-2.test.js
+@@ -0,0 +1,48 @@
++'use strict';
++const { test } = require('node:test');
++const assert = require('node:assert/strict');
++const { readFileSync } = require('node:fs');
++const vm = require('node:vm');
++
++function setup() {
++  const window = {};
++  vm.runInNewContext(readFileSync('www/ui/navigation.js', 'utf8'), { window });
++  const model = window.SetlistNavigation.model('metro');
++  return { model, current: () => JSON.stringify(model.current()) };
++}
++
++test('volver desde tempo cargado entra en la misma playlist y luego en su índice', () => {
++  const { model, current } = setup();
++  model.tab('playlists');
++  model.detail('ensayo');
++  model.secondary('metro');
++  assert.match(current(), /"tab":"metro"/);
++  model.back();
++  assert.match(current(), /"id":"ensayo"/);
++  model.back();
++  assert.match(current(), /"tab":"playlists","id":null/);
++  model.back();
++  assert.equal(model.depth(), 0);
++});
++
++test('las raíces no se duplican y el botón Inicio limpia sus retornos', () => {
++  const { model } = setup();
++  model.tab('library');
++  model.tab('playlists');
++  model.tab('library');
++  model.tab('library');
++  assert.equal(model.depth(), 2);
++  model.tab('metro');
++  assert.equal(model.depth(), 0);
++});
++
++test('la eliminación invalida el detalle incluso si es el origen de una secundaria', () => {
++  const { model } = setup();
++  model.tab('playlists');
++  model.detail('__proto__');
++  model.secondary('library');
++  model.prune(() => false);
++  model.back();
++  assert.equal(model.current().tab, 'playlists');
++  assert.equal(model.current().id, null);
++});

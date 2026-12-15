@@ -1,0 +1,72 @@
+✔ musical · catálogo temporal, TAP monotónico y aparición exacta (9.3794ms)
+✔ stop con sesión esperada obsoleta invalida resume y el reinicio crea un solo reloj (14.2842ms)
+✔ resume rechazado genera DEVICE y deja el motor sin trabajo (6.6287ms)
+✔ frontera, mute visual, clic classic e instante vencido sin ráfaga (6.4715ms)
+✔ duplicar un Stop admitido no cancela un inicio posterior (9.8972ms)
+✔ un retraso conserva la fase anterior hasta la primera frontera futura (6.4457ms)
+✔ A1 solo aplica la última configuración admitida y conserva Stop ante un error tardío (9.1642ms)
+✖ Start repetido conserva la revisión, la aplicación original y el primer Beat (8.4884ms)
+✔ Start repetido durante resume comparte el arranque y solo confirma la aplicación original (8.6003ms)
+✖ Start redundante no adelanta appliedSeq por encima de un Configure pendiente (7.0628ms)
+✖ tras perder pulsos, el cambio de compás conserva el índice del compás anterior (5.9856ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 8
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 264.7993
+
+✖ failing tests:
+
+test at tests\2-1.test.js:184:1
+✖ Start repetido conserva la revisión, la aplicación original y el primer Beat (8.4884ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\2-1.test.js:190:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\2-1.test.js:217:1
+✖ Start redundante no adelanta appliedSeq por encima de un Configure pendiente (7.0628ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\2-1.test.js:224:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests\2-1.test.js:230:1
+✖ tras perder pulsos, el cambio de compás conserva el índice del compás anterior (5.9856ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  1 !== 0
+  
+      at TestContext.<anonymous> (C:\Users\joser\Downloads\Metronomo\setlist-tempo\tests\2-1.test.js:239:10)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 1,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
