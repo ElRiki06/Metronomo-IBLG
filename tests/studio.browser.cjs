@@ -75,7 +75,8 @@ after(async () => {
 });
 
 async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = false, blockIcons = false, seed = {}) {
-  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1, serviceWorkers: 'block' });
+  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1,
+    serviceWorkers: 'block', hasTouch: !!seed.hasTouch, isMobile: !!seed.hasTouch });
   t.after(() => context.close());
   await context.addInitScript(({ key, raw, prefs, appOrigin }) => {
     if (location.origin !== appOrigin) return;
@@ -116,6 +117,513 @@ async function capture(page, name) {
     animations: 'disabled'
   });
 }
+
+test('3.1 el slider expone y alcanza ambos límites mediante teclado', async t => {
+  const { page, externalRequests } = await openApp(t, undefined, false, false, {
+    raw: JSON.stringify({ ...sample, bpm: 100 })
+  });
+  const slider = page.getByRole('slider', { name: 'Tempo' });
+  assert.equal(await slider.count(), 1, 'falta el control accesible de tempo');
+  await slider.focus();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '100');
+  await capture(page, `${engine}-dial-foco-100`);
+  for (const [key, bpm] of [['Home', 30], ['PageUp', 35], ['ArrowRight', 36], ['End', 300], ['PageUp', 300]]) {
+    await slider.press(key);
+    assert.equal(await slider.getAttribute('aria-valuetext'), `${bpm} BPM`);
+    assert.equal(await page.locator('#bpm-val').textContent(), String(bpm));
+    if (key === 'Home' || key === 'End') await capture(page, `${engine}-dial-${bpm}`);
+  }
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const normal = JSON.parse(await readRaw(page));
+  assert.equal(normal.bpm, 300);
+  assert.deepEqual(normal.songs.map(song => song.bpm), sample.songs.map(song => song.bpm));
+  assert.equal(await page.evaluate(() => SetlistTempo.applyCatalogBpm(142)), true);
+  await slider.press('PageUp');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '147 BPM');
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  const saved = JSON.parse(await readRaw(page));
+  assert.equal(saved.bpm, 300);
+  assert.deepEqual(saved.songs, normal.songs);
+  assert.deepEqual(saved.playlists, normal.playlists);
+  await page.reload();
+  assert.equal(await slider.getAttribute('aria-valuetext'), '300 BPM');
+  assert.deepEqual(externalRequests, []);
+});
+
+test('3.1 el ratón conserva continuidad, pausa en el centro y cancela al girar la pantalla', async t => {
+  const { page } = await openApp(t, undefined, false, false, {
+    raw: JSON.stringify({ ...sample, bpm: 100 })
+  });
+  const dial = page.getByRole('slider', { name: 'Tempo' });
+  const box = await dial.boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const move = (degrees, fraction = 0.38) => page.mouse.move(
+    x + box.width * fraction * Math.cos(degrees * Math.PI / 180),
+    y + box.height * fraction * Math.sin(degrees * Math.PI / 180));
+  const values = [];
+  const record = async () => values.push(Number(await page.locator('#bpm-val').textContent()));
+  await move(179);
+  await page.mouse.down();
+  await record();
+  await move(-179);
+  await record();
+  await move(0, 0);
+  await move(0);
+  await record();
+  await move(9);
+  await record();
+  await page.evaluate(() => window.dispatchEvent(new Event('orientationchange')));
+  await move(90);
+  await page.mouse.up();
+  await record();
+  assert.deepEqual(values, [100, 101, 101, 104, 104]);
+  t.diagnostic(`traza angular 179°, −179°, centro y reanclaje, +9°, cancelación: ${values.join(' → ')}`);
+});
+
+test('3.1 los cambios externos entre muestras invalidan la fracción anterior del gesto', async t => {
+  const { page } = await openApp(t);
+  const dial = page.getByRole('slider', { name: 'Tempo' });
+  const values = await dial.evaluate(control => {
+    const hit = document.getElementById('dial-hit');
+    const box = control.getBoundingClientRect();
+    const radius = box.width * 0.37;
+    const pointer = (type, degrees) => {
+      const angle = degrees * Math.PI / 180;
+      hit.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch',
+        pointerId: 1, isPrimary: true,
+        clientX: box.left + box.width / 2 + radius * Math.cos(angle),
+        clientY: box.top + box.height / 2 + radius * Math.sin(angle) }));
+    };
+    const bpm = () => Number(control.getAttribute('aria-valuenow'));
+    pointer('pointerdown', 0);
+    pointer('pointermove', 1.2);
+    const fraction = bpm();
+    SetlistTempo.setBpm(140);
+    const external = bpm();
+    SetlistTempo.setBpm(100);
+    pointer('pointermove', 2.4);
+    const anchor = bpm();
+    pointer('pointermove', 3.6);
+    const nextFraction = bpm();
+    pointer('pointerup', 4.8);
+    return [fraction, external, anchor, nextFraction, bpm()];
+  });
+  assert.deepEqual(values, [100, 140, 100, 100, 101]);
+});
+
+test('3.1 las muestras coalescentes aportan trayectoria y mantienen arco, escala y BPM sincronizados', async t => {
+  const { page } = await openApp(t);
+  const result = await page.locator('#dial-hit').evaluate(hit => {
+    const wheel = document.getElementById('wheel');
+    const box = wheel.getBoundingClientRect();
+    const point = degrees => ({
+      clientX: box.left + box.width * (0.5 + 0.37 * Math.cos(degrees * Math.PI / 180)),
+      clientY: box.top + box.height * (0.5 + 0.37 * Math.sin(degrees * Math.PI / 180))
+    });
+    const pointer = (type, degrees) => new PointerEvent(type, {
+      bubbles: true, pointerType: 'touch', pointerId: 1, isPrimary: true, ...point(degrees)
+    });
+    hit.dispatchEvent(pointer('pointerdown', 0));
+    const event = pointer('pointermove', 180);
+    Object.defineProperty(event, 'getCoalescedEvents', { value: () => [point(60), point(120), point(180)] });
+    hit.dispatchEvent(event);
+    hit.dispatchEvent(pointer('pointerup', 180));
+    const arc = document.getElementById('dial-arc');
+    return {
+      bpm: document.getElementById('bpm-val').textContent,
+      aria: document.getElementById('tempo-dial').getAttribute('aria-valuetext'),
+      scale: document.getElementById('wheel-rot').getAttribute('transform'),
+      filled: 1 - parseFloat(arc.style.strokeDashoffset) / arc.getTotalLength()
+    };
+  });
+  assert.equal(result.bpm, '160');
+  assert.equal(result.aria, '160 BPM');
+  assert.equal(result.scale, 'rotate(480)');
+  assert.ok(Math.abs(result.filled - 130 / 270) < 0.001, JSON.stringify(result));
+});
+
+test('3.1 el puntero táctil termina por segundo dedo, cancelación y captura perdida', async t => {
+  const { page } = await openApp(t);
+  const result = await page.evaluate(() => {
+    const hit = document.getElementById('dial-hit');
+    const bounds = document.getElementById('wheel').getBoundingClientRect();
+    const x = bounds.left + bounds.width / 2;
+    const y = bounds.top + bounds.height / 2;
+    const radius = bounds.width * 0.37;
+    const bpm = () => Number(document.getElementById('bpm-val').textContent);
+    const send = (type, degrees, id = 1) => {
+      const angle = degrees * Math.PI / 180;
+      hit.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true,
+        pointerType: 'touch', pointerId: id, isPrimary: id === 1,
+        clientX: x + radius * Math.cos(angle), clientY: y + radius * Math.sin(angle) }));
+    };
+    const traces = [];
+    for (const interruption of ['pointerdown', 'pointercancel', 'lostpointercapture']) {
+      const before = bpm();
+      send('pointerdown', 0);
+      send('pointermove', 9);
+      send(interruption, 9, interruption === 'pointerdown' ? 2 : 1);
+      send('pointermove', 90);
+      send('pointerup', 180);
+      traces.push(bpm() - before);
+    }
+    send('pointerdown', 0);
+    const before = bpm();
+    for (let angle = 30; angle <= 330; angle += 30) send('pointermove', angle);
+    send('pointerup', 360);
+    const turn = bpm() - before;
+    SetlistTempo.setBpm(299);
+    send('pointerdown', 0);
+    send('pointermove', 30);
+    const maximum = bpm();
+    send('pointerup', 27);
+    return { traces, turn, maximum, reversed: bpm(), active: document.querySelector('.tempo-gesture') !== null };
+  });
+  assert.deepEqual(result, { traces: [3, 3, 3], turn: 120, maximum: 300, reversed: 299, active: false });
+});
+
+test('3.1 un arrastre táctil del navegador reserva el anillo y permite desplazar desde el centro',
+  { skip: engine !== 'chromium' }, async t => {
+    const { page } = await openApp(t, { width: 390, height: 520 }, false, false, { hasTouch: true });
+    await page.evaluate(() => {
+      window.dialTouchTrace = [];
+      for (const type of ['pointerdown', 'pointercancel', 'gotpointercapture', 'pointerup']) {
+        window.addEventListener(type, event => {
+          window.dialTouchTrace.push([type, event.target.id, event.pointerType, event.isTrusted]);
+        });
+      }
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const box = await page.locator('#wheel').boundingBox();
+    const x = Math.round(box.x + box.width / 2);
+    const y = Math.round(box.y + box.height / 2);
+    const radius = Math.round(box.width * 0.37);
+    const point = (degrees, id = 0) => ({
+      x: Math.round(x + radius * Math.cos(degrees * Math.PI / 180)),
+      y: Math.round(y + radius * Math.sin(degrees * Math.PI / 180)), id
+    });
+    const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    await touch('touchStart', point(0));
+    await touch('touchMove', point(-15));
+    await touch('touchMove', point(-30));
+    await touch('touchEnd');
+    const value = await page.locator('#tempo-dial').getAttribute('aria-valuenow');
+    const trace = await page.evaluate(() => window.dialTouchTrace);
+    t.diagnostic(JSON.stringify({ value, trace }));
+    assert.equal(value, '90');
+    assert.ok(trace.some(event => event.join() === 'gotpointercapture,dial-hit,touch,true'));
+    assert.ok(trace.some(event => event.join() === 'pointerup,dial-hit,touch,true'));
+    assert.equal(await page.locator('#main').evaluate(node => node.scrollTop), 0);
+
+    await touch('touchStart', { x, y, id: 0 });
+    for (const offset of [20, 45, 80, 120]) await touch('touchMove', { x, y: y - offset, id: 0 });
+    await touch('touchEnd');
+    await page.waitForFunction(() => document.getElementById('main').scrollTop > 0);
+    assert.equal(await page.locator('#tempo-dial').getAttribute('aria-valuenow'), '90');
+  });
+
+test('3.1 el fallback identifica el toque original y mantiene el ajuste por ratón', async t => {
+  const { page } = await openApp(t);
+  await page.addInitScript(() => { window.PointerEvent = undefined; });
+  await page.reload();
+  const hit = page.locator('#dial-hit');
+  const box = await page.locator('#wheel').boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const radius = box.width * 0.36;
+  const move = angle => page.mouse.move(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+  await move(0);
+  await page.mouse.down();
+  await move(Math.PI / 10);
+  await page.mouse.up();
+  assert.equal(await page.locator('#bpm-val').textContent(), '106');
+  const values = await hit.evaluate((target, { x, y, radius }) => {
+    const bpm = () => Number(document.getElementById('bpm-val').textContent);
+    const send = (type, degrees, identifier = 1) => {
+      const radians = degrees * Math.PI / 180;
+      const point = { identifier, clientX: x + radius * Math.cos(radians), clientY: y + radius * Math.sin(radians) };
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { changedTouches: { value: [point] }, touches: { value: [point] } });
+      return target.dispatchEvent(event);
+    };
+    const startAllowed = send('touchstart', 0);
+    send('touchmove', 90, 2);
+    const foreign = bpm();
+    send('touchmove', 9);
+    send('touchcancel', 9);
+    send('touchend', 90);
+    return [startAllowed, foreign, bpm()];
+  }, { x, y, radius });
+  assert.deepEqual(values, [false, 106, 109]);
+});
+
+test('3.1 el dial es inmediato en los cuatro perfiles y con reducción del sistema', async t => {
+  const { page } = await openApp(t, { width: 320, height: 568 });
+  const slider = page.getByRole('slider', { name: 'Tempo' });
+  for (const [index, profile] of ['full', 'light', 'reduced', 'custom'].entries()) {
+    const state = await slider.evaluate((control, profile) => {
+      SetlistTempo.preferences.patch({ motion: { profile } });
+      const key = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true });
+      control.dispatchEvent(key);
+      return [key.defaultPrevented, control.getAttribute('aria-valuetext'),
+        document.getElementById('bpm-val').textContent];
+    }, profile);
+    assert.deepEqual(state, [true, `${101 + index} BPM`, String(101 + index)]);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await slider.press('ArrowDown');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '103 BPM');
+  assert.equal(await slider.evaluate(control => getComputedStyle(control).outlineStyle), 'solid');
+  await slider.press('Tab');
+  assert.equal(await page.locator(':focus').getAttribute('data-step'), '-5');
+  await page.keyboard.press('Space');
+  assert.equal(await slider.getAttribute('aria-valuetext'), '98 BPM');
+});
+
+test('3.1 TAP conserva 120 BPM para 500 ms y descarta intervalos tras una pausa', async t => {
+  const { page } = await openApp(t);
+  const values = await page.evaluate(() => {
+    let now = 100;
+    Object.defineProperty(performance, 'now', { value: () => now });
+    const tap = document.getElementById('btn-tap');
+    const readTempo = () => document.getElementById('tempo-dial').getAttribute('aria-valuenow');
+    tap.click();
+    const initial = readTempo();
+    now += 500;
+    tap.click();
+    const tempo = readTempo();
+    now += 2001;
+    tap.click();
+    return [initial, tempo, readTempo()];
+  });
+  assert.deepEqual(values, ['100', '120', '120']);
+});
+
+test('3.1 TAP con entrada táctil del navegador registra un solo toque por pulsación', async t => {
+  const { page } = await openApp(t, undefined, false, false, { hasTouch: true });
+  await page.evaluate(() => {
+    window.tapClock = 100;
+    window.tapInput = [];
+    Object.defineProperty(performance, 'now', { value: () => window.tapClock });
+    const button = document.getElementById('btn-tap');
+    for (const type of ['touchstart', 'mousedown']) {
+      button.addEventListener(type, event => window.tapInput.push([type, event.isTrusted]));
+    }
+  });
+  const button = page.locator('#btn-tap');
+  const tempo = page.locator('#tempo-dial');
+  await button.tap();
+  assert.equal(await tempo.getAttribute('aria-valuenow'), '100');
+  await page.evaluate(() => { window.tapClock = 600; });
+  await button.tap();
+  assert.equal(await tempo.getAttribute('aria-valuenow'), '120');
+  assert.deepEqual(await page.evaluate(() => window.tapInput), [['touchstart', true], ['touchstart', true]]);
+});
+
+test('3.2 el transporte distingue configuraciones solicitada y aplicada', async t => {
+  const { page } = await openApp(t, undefined, false, false, { raw: JSON.stringify({ ...sample, bpm: 30 }) });
+  await page.locator('#chk-sound').uncheck();
+  await page.evaluate(() => {
+    window.metroTestTime = 0;
+    window.AudioContext = function () { this.state = 'running'; };
+    Object.defineProperty(window.AudioContext.prototype, 'currentTime', {
+      get() { return window.metroTestTime; }
+    });
+    window.AudioContext.prototype.createGain = () => ({ gain: { value: 1 }, connect() {}, disconnect() {} });
+  });
+  await page.locator('#btn-play').click();
+  await page.evaluate(() => { window.metroTestTime = 0.09; });
+  await page.locator('#beats .on').waitFor();
+  await page.getByRole('slider', { name: 'Tempo' }).press('End');
+  await page.getByText('Aplicando configuración').waitFor();
+  assert.match(await page.locator('#metro-status').textContent(), /30 BPM/);
+  assert.equal(await page.locator('#bpm-val').textContent(), '300');
+  await capture(page, `${engine}-metro-configuracion-pendiente`);
+  await page.evaluate(() => { window.metroTestTime = 2; });
+  await page.getByText('Aplicando configuración').waitFor({ state: 'hidden', timeout: 5000 });
+  assert.match(await page.locator('#metro-status').textContent(), /Silenciado/);
+  await capture(page, `${engine}-metro-silenciado`);
+  await page.locator('#btn-play').click();
+  await page.getByText('Detenido', { exact: true }).waitFor();
+  assert.match(await page.locator('#metro-status').textContent(), /Detenido/);
+});
+
+test('3.2 el metrónomo conserva controles, orden y reflujo en los tamaños de entrega', async t => {
+  for (const [width, height, bpm] of [[320, 568, 30], [390, 844, 120], [768, 1024, 300], [844, 390, 100]]) {
+    const { page, externalRequests } = await openApp(t, { width, height }, false, false, {
+      raw: JSON.stringify({ ...sample, bpm, beats: 12 })
+    });
+    const slider = page.getByRole('slider', { name: 'Tempo' });
+    assert.equal(await slider.getAttribute('aria-valuetext'), `${bpm} BPM`);
+    assert.equal(await page.locator('#beats .dot').count(), 12);
+    assert.equal(await page.locator('#view-metro').evaluate(view => view.scrollWidth <= view.clientWidth), true);
+    assert.equal(await page.locator('#view-metro > :last-child').getAttribute('href'), 'https://flacdownloader.com/');
+    if (width === 320) {
+      const status = await page.locator('#metro-status').boundingBox();
+      const dock = await page.locator('#nav').boundingBox();
+      assert.ok(status.y + status.height <= dock.y, 'el estado del metrónomo queda visible sobre la cápsula');
+    }
+    await slider.focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.locator(':focus').getAttribute('data-step'), '-5');
+    await page.locator(':focus').blur();
+    if (process.env.SETLIST_METRO_CAPTURES) {
+      const directory = process.env.SETLIST_METRO_CAPTURES;
+      await mkdir(directory, { recursive: true });
+      await page.screenshot({ path: path.join(directory, `${engine}-${width}x${height}-${bpm}.png`), animations: 'disabled' });
+      if (bpm === 120 && await page.evaluate(() => !!(window.AudioContext || window.webkitAudioContext))) {
+        await page.locator('#btn-play').click();
+        await page.locator('#beats .dot.on').waitFor();
+        await page.getByText('Reproduciendo', { exact: true }).waitFor();
+        await page.screenshot({ path: path.join(directory, `${engine}-${width}x${height}-reproduciendo.png`), animations: 'disabled' });
+      }
+    }
+    assert.deepEqual(externalRequests, []);
+  }
+});
+
+test('3.2 los controles musicales alcanzan 48 px sin desbordar a 320 px', async t => {
+  const { page } = await openApp(t, { width: 320, height: 568 });
+  for (const selector of ['.step[data-step="-5"]', '[data-action="edit-bpm"]', '#sel-beats', 'label.switch', '#btn-tap', '#btn-play', '[data-action="open-detect"]', '[data-action="save-tempo"]', '.download-link']) {
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box && box.width >= 48 && box.height >= 48, `${selector}: ${box?.width} × ${box?.height}`);
+    assert.ok(box.x >= 0 && box.x + box.width <= 320, `${selector} desborda horizontalmente`);
+  }
+});
+
+test('3.2 revisión · al salir del metrónomo se cancela la cifra saliente', async t => {
+  const { page } = await openApp(t, undefined, false, false, { prefs: { motion: { profile: 'full' } } });
+  const result = await page.evaluate(() => {
+    const ghost = document.getElementById('metro-previous-bpm');
+    const effects = [];
+    ghost.animate = () => {
+      const effect = { cancelled: false, cancel() { this.cancelled = true; } };
+      effects.push(effect);
+      return effect;
+    };
+    SetlistTempo.setBpm(101);
+    const obsoleteFinish = effects[0].onfinish;
+    SetlistTempo.setBpm(102);
+    const before = ghost.textContent;
+    obsoleteFinish();
+    const afterObsolete = ghost.textContent;
+    document.querySelector('[data-tab="library"]').click();
+    return { before, afterObsolete, afterRoute: ghost.textContent, effects: effects.map(effect => effect.cancelled) };
+  });
+  assert.deepEqual(result, { before: '101', afterObsolete: '101', afterRoute: '', effects: [true, true] });
+});
+
+test('3.2 revisión · perfil reducido y ausencia de Web Animations conservan la cifra inmediata', async t => {
+  const { page } = await openApp(t, undefined, false, false, { prefs: { motion: { profile: 'full' } } });
+  const result = await page.evaluate(() => {
+    const ghost = document.getElementById('metro-previous-bpm');
+    let cancelled = 0;
+    ghost.animate = () => ({ cancel() { cancelled++; } });
+    SetlistTempo.setBpm(150);
+    const during = ghost.textContent;
+    SetlistTempo.preferences.patch({ motion: { profile: 'reduced' } });
+    const afterProfile = ghost.textContent;
+    SetlistTempo.preferences.patch({ motion: { profile: 'full' } });
+    ghost.animate = undefined;
+    SetlistTempo.setBpm(160);
+    return { during, afterProfile, afterFallback: ghost.textContent, cancelled,
+      aria: document.getElementById('tempo-dial').getAttribute('aria-valuetext') };
+  });
+  assert.deepEqual(result, { during: '100', afterProfile: '', afterFallback: '', cancelled: 1, aria: '160 BPM' });
+});
+
+test('3.2 revisión · el transporte compacto cabe incluso con texto al 200 %', async t => {
+  const { page } = await openApp(t, { width: 320, height: 568 });
+  const geometry = await page.evaluate(() => {
+    const selectors = ['.step', '#btn-tap', '#btn-play', '#sel-beats', 'label.switch', '.detect-entry',
+      '[data-action="save-tempo"]', '.download-link'];
+    const controls = [...document.querySelectorAll(selectors.map(selector => '#view-metro ' + selector).join(','))];
+    const fontSizes = controls.map(control => parseFloat(getComputedStyle(control).fontSize));
+    controls.forEach((control, index) => { control.style.fontSize = fontSizes[index] * 2 + 'px'; });
+    return controls.map(control => {
+      control.scrollIntoView({ block: 'center' });
+      const rect = control.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return { name: control.id || control.textContent.trim(), box: [rect.x, rect.y, rect.width, rect.height],
+        content: [control.scrollWidth, control.clientWidth], hit: hit?.id || hit?.tagName,
+        reachable: rect.width >= 48 && rect.height >= 48 && rect.left >= 0 &&
+          rect.right <= innerWidth && control.contains(hit) && control.scrollWidth <= control.clientWidth + 1 };
+    });
+  });
+  assert.ok(geometry.every(control => control.reachable), JSON.stringify(geometry));
+});
+
+test('3.2 revisión · cada pulso de un compás de un tiempo vuelve a marcar su llegada', async t => {
+  const { page } = await openApp(t, undefined, false, false, {
+    raw: JSON.stringify({ ...sample, bpm: 300, beats: 1, sound: false }),
+    prefs: { motion: { profile: 'reduced' } }
+  });
+  await page.evaluate(() => {
+    window.beatTime = 0;
+    window.AudioContext = function () { this.state = 'running'; };
+    Object.defineProperty(window.AudioContext.prototype, 'currentTime', { get: () => window.beatTime });
+    window.AudioContext.prototype.createGain = () => ({ gain: { value: 1 }, connect() {}, disconnect() {} });
+    window.beatMarks = 0;
+    const segment = document.querySelector('#beats .dot');
+    new MutationObserver(() => {
+      if (getComputedStyle(segment).outlineOffset === '2px') window.beatMarks++;
+    }).observe(segment, { attributes: true, attributeFilter: ['class'] });
+  });
+  await page.locator('#btn-play').click();
+  await page.evaluate(() => { window.beatTime = 0.09; });
+  await page.locator('#beats .dot.on').waitFor();
+  await page.waitForTimeout(120);
+  await page.evaluate(() => { window.beatTime = 0.2; });
+  await page.waitForTimeout(60);
+  await page.evaluate(() => { window.beatTime = 0.29; });
+  await page.waitForTimeout(80);
+  const state = await page.evaluate(() => ({
+    marks: window.beatMarks, current: document.querySelectorAll('#beats .dot.on.first').length
+  }));
+  assert.deepEqual(state, { marks: 2, current: 1 });
+  await page.locator('#btn-play').click();
+  assert.equal(await page.locator('#beats .dot.on').count(), 0);
+});
+
+test('3.2 revisión · los compases de 3, 4 y 12 recorren cada segmento y vuelven al acento', async t => {
+  const { page } = await openApp(t, undefined, false, false, {
+    raw: JSON.stringify({ ...sample, bpm: 300, sound: false }),
+    prefs: { motion: { profile: 'reduced' } }
+  });
+  await page.evaluate(() => {
+    window.reviewClock = 0;
+    window.AudioContext = function () { this.state = 'running'; };
+    Object.defineProperty(window.AudioContext.prototype, 'currentTime', { get: () => window.reviewClock });
+    window.AudioContext.prototype.createGain = () => ({ gain: { value: 1 }, connect() {}, disconnect() {} });
+    const setInterval = window.setInterval;
+    window.setInterval = (callback, delay, ...args) => {
+      if (delay === 25) window.reviewTick = callback;
+      return setInterval(callback, delay, ...args);
+    };
+  });
+  const play = page.locator('#btn-play');
+  for (const beats of [3, 4, 12]) {
+    await page.locator('#sel-beats').selectOption(String(beats));
+    await page.evaluate(() => { window.reviewClock = 0; });
+    await play.click();
+    for (let ordinal = 0; ordinal <= beats; ordinal++) {
+      await page.evaluate(ordinal => {
+        const at = 0.08 + ordinal * 0.2;
+        window.reviewClock = at - 0.04;
+        window.reviewTick();
+        window.reviewClock = at + 0.01;
+      }, ordinal);
+      const index = ordinal % beats;
+      const segment = page.locator('#beats .dot').nth(index);
+      await segment.and(page.locator('.on')).waitFor();
+      assert.equal(await page.locator('#beats .dot.on').count(), 1);
+      assert.equal(await segment.evaluate(node => node.classList.contains('first')), index === 0);
+    }
+    await play.click();
+    assert.equal(await page.locator('#beats .dot.on').count(), 0);
+  }
+});
 
 async function measureFonts(page) {
   return page.evaluate(async () => {
@@ -158,6 +666,12 @@ async function layout(page) {
     }
     result.viewport = { width: innerWidth, height: innerHeight };
     result.documentScrollWidth = document.documentElement.scrollWidth;
+    result.metroTargets = [...document.querySelectorAll('#view-metro button, #sel-beats, #view-metro label.switch, #view-metro .download-link')]
+      .filter(element => element.getClientRects().length)
+      .map(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return { name: element.id || element.textContent.trim(), x, y, width, height };
+      });
     result.clippedControls = [...document.querySelectorAll('.view.active button, .view.active select, #nav button')]
       .filter(element => element.getClientRects().length > 0)
       .filter(element => {
@@ -279,6 +793,8 @@ test('la app sigue utilizable si el helper Lucide opcional no carga', async t =>
 test('el foco de teclado queda visible en un control nativo', async t => {
   const { page } = await openApp(t);
   await page.keyboard.press('Tab');
+  assert.equal(await page.locator(':focus').getAttribute('role'), 'slider');
+  await page.keyboard.press('Tab');
   const focused = await page.evaluate(() => ({
     selector: document.activeElement && document.activeElement.className,
     outline: getComputedStyle(document.activeElement).outlineStyle,
@@ -370,6 +886,11 @@ test('Q15 conserva el área musical y verifica la geometría de la cápsula', as
       `active screen does not scroll horizontally at ${JSON.stringify(viewport)}`);
     assert.ok(view['#main'].scrollWidth <= view['#main'].clientWidth, `main clips at ${viewport.width}px`);
     assert.deepEqual(view.clippedControls, [], `controls clipped at ${viewport.width}px`);
+    for (const target of view.metroTargets) {
+      assert.ok(target.width >= 48 && target.height >= 48 &&
+        target.x >= 0 && target.x + target.width <= viewport.width + 0.1,
+      `Q15 at ${viewport.width} × ${viewport.height}: ${JSON.stringify(target)}`);
+    }
     observed.push(view);
   }
   {
@@ -384,7 +905,7 @@ test('Q15 conserva el área musical y verifica la geometría de la cápsula', as
     }
     assert.equal(observed.length, baseline.length);
     const differences = [];
-    const intrinsicContentHeightChanges = [];
+    const repositioned = new Set(['.wheel-wrap', '.step-row', '.beats', '.main-actions']);
     for (let index = 0; index < baseline.length; index++) {
       assert.deepEqual(observed[index].viewport, baseline[index].viewport);
       for (const selector of Object.keys(baseline[index]).filter(key => key.startsWith('#') || key.startsWith('.'))) {
@@ -392,15 +913,10 @@ test('Q15 conserva el área musical y verifica la geometría de la cápsula', as
         const before = baseline[index][selector];
         const after = observed[index][selector];
         assert.ok(after, `${selector} remains present at ${JSON.stringify(viewportSet[index])}`);
+        if (repositioned.has(selector)) continue;
         for (const key of ['x', 'y', 'width', 'height']) {
           if (selector === '#main' && key === 'height') continue; // The dock reserves additional flow space.
-          if (selector === '.view.active' && key === 'height') {
-            const delta = Number((after[key] - before[key]).toFixed(2));
-            if (Math.abs(delta) > 2) {
-              intrinsicContentHeightChanges.push({ viewport: viewportSet[index], before: before[key], after: after[key], delta });
-            }
-            continue;
-          }
+          if (selector === '.view.active' && key === 'height') continue; // The 3.2 instrument reflows and scrolls.
           if (Math.abs(after[key] - before[key]) > 2) {
             differences.push(`${JSON.stringify(viewportSet[index])} ${selector}.${key} ${before[key]}→${after[key]}`);
           }
@@ -408,8 +924,8 @@ test('Q15 conserva el área musical y verifica la geometría de la cápsula', as
       }
     }
     assert.deepEqual(differences, [], `layout differences from the 1.1 baseline: ${differences.join('; ')}`);
-    assert.ok(intrinsicContentHeightChanges.every(change => Math.abs(change.delta) <= 24),
-      `content height changes stay within one text line: ${JSON.stringify(intrinsicContentHeightChanges)}`);
+    assert.ok(observed.every(view => view['.main-actions'].height >= 64 && view['.step-row'].height >= 48),
+      'metro preserves minimum transport and step sizes at each viewport');
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await capture(page, 'q15-metro');
@@ -806,6 +1322,8 @@ test('el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms', as
   const { page } = await openApp(t);
   const result = await page.evaluate(async () => {
     const impacts = [];
+    let clock = 100;
+    Object.defineProperty(performance, 'now', { value: () => clock });
     SetlistFeedback.setAdapter({ impact(style, kind, bpm) {
       if (kind === 'dial') impacts.push({ at: performance.now(), style, bpm });
     } });
@@ -814,21 +1332,26 @@ test('el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms', as
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
     const radius = rect.width * 0.34;
-    wheel.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: cx + radius, clientY: cy }));
+    const hit = document.getElementById('dial-hit');
+    const pointer = (target, type, x, y) => target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerId: 8, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y
+    }));
+    pointer(hit, 'pointerdown', cx + radius, cy);
     for (let degrees = 3; degrees <= 36; degrees += 3) {
       const radians = degrees * Math.PI / 180;
-      document.dispatchEvent(new MouseEvent('mousemove', {
-        bubbles: true,
-        clientX: cx + radius * Math.cos(radians),
-        clientY: cy + radius * Math.sin(radians)
-      }));
+      pointer(hit, 'pointermove', cx + radius * Math.cos(radians), cy + radius * Math.sin(radians));
     }
-    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: cx, clientY: cy }));
-    await new Promise(resolve => setTimeout(resolve, 85));
+    pointer(hit, 'pointerup', cx, cy);
+    clock += 80;
     wheel.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -1 }));
-    return { impacts, bpm: document.getElementById('bpm-val').textContent };
+    document.getElementById('tempo-dial').dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }));
+    clock += 80;
+    const beforeLimit = impacts.length;
+    wheel.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -1 }));
+    return { impacts, atLimit: impacts.length - beforeLimit, bpm: document.getElementById('bpm-val').textContent };
   });
-  assert.equal(result.bpm, '113');
+  assert.equal(result.bpm, '300');
+  assert.equal(result.atLimit, 0);
   assert.ok(result.impacts.length > 1, 'el giro y la rueda del ratón deben emitir impactos');
   assert.equal(result.impacts[result.impacts.length - 1].bpm, 113);
   assert.ok(result.impacts.every(impact => Number.isInteger(impact.bpm)));
@@ -977,7 +1500,10 @@ test('Q8 · salida web real o error explícito cuando el motor carece de AudioCo
   await play.click();
   await page.locator('#sel-beats').selectOption('3');
   await page.evaluate(() => SetlistTempo.setBpm(300));
+  await page.locator('#beats .dot').nth(3).waitFor({ state: 'detached' });
   assert.equal(await page.locator('#beats .dot').count(), 3);
+  await page.getByRole('slider', { name: 'Tempo' }).press('PageDown');
+  assert.equal(await page.locator('#bpm-val').textContent(), '295');
   await page.locator('#beats .dot.on').waitFor();
   assert.match(await play.textContent(), /Parar/);
   await play.click();

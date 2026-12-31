@@ -1,0 +1,193 @@
+--- a/www/ui/dial.js
++++ b/www/ui/dial.js
+@@ -42,6 +42,11 @@
+     arc.style.strokeDasharray = arcLength + ' ' + (arcLength * 2);
+ 
+     function render(bpm) {
++      if (drag && bpm !== drag.published) {
++        drag.published = bpm;
++        drag.acc = bpm;
++        drag.last = null;
++      }
+       if (bpm === rendered) return;
+       rendered = bpm;
+       scale.setAttribute('transform', 'rotate(' + (bpm * degreesPerBpm) + ')');
+--- a/tests/studio.browser.cjs
++++ b/tests/studio.browser.cjs
+@@ -75,7 +75,8 @@
+ });
+ 
+ async function openApp(t, viewport = { width: 390, height: 844 }, blockFonts = false, blockIcons = false, seed = {}) {
+-  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1, serviceWorkers: 'block' });
++  const context = await browser.newContext({ viewport, screen: viewport, deviceScaleFactor: 1,
++    serviceWorkers: 'block', hasTouch: !!seed.hasTouch, isMobile: !!seed.hasTouch });
+   t.after(() => context.close());
+   await context.addInitScript(({ key, raw, prefs, appOrigin }) => {
+     if (location.origin !== appOrigin) return;
+@@ -180,6 +181,68 @@
+   t.diagnostic(`traza angular 179°, −179°, centro y reanclaje, +9°, cancelación: ${values.join(' → ')}`);
+ });
+ 
++test('3.1 los cambios externos entre muestras invalidan la fracción anterior del gesto', async t => {
++  const { page } = await openApp(t);
++  const dial = page.getByRole('slider', { name: 'Tempo' });
++  const values = await dial.evaluate(control => {
++    const hit = document.getElementById('dial-hit');
++    const box = control.getBoundingClientRect();
++    const radius = box.width * 0.37;
++    const pointer = (type, degrees) => {
++      const angle = degrees * Math.PI / 180;
++      hit.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch',
++        pointerId: 1, isPrimary: true,
++        clientX: box.left + box.width / 2 + radius * Math.cos(angle),
++        clientY: box.top + box.height / 2 + radius * Math.sin(angle) }));
++    };
++    const bpm = () => Number(control.getAttribute('aria-valuenow'));
++    pointer('pointerdown', 0);
++    pointer('pointermove', 1.2);
++    const fraction = bpm();
++    SetlistTempo.setBpm(140);
++    const external = bpm();
++    SetlistTempo.setBpm(100);
++    pointer('pointermove', 2.4);
++    const anchor = bpm();
++    pointer('pointermove', 3.6);
++    const nextFraction = bpm();
++    pointer('pointerup', 4.8);
++    return [fraction, external, anchor, nextFraction, bpm()];
++  });
++  assert.deepEqual(values, [100, 140, 100, 100, 101]);
++});
++
++test('3.1 las muestras coalescentes aportan trayectoria y mantienen arco, escala y BPM sincronizados', async t => {
++  const { page } = await openApp(t);
++  const result = await page.locator('#dial-hit').evaluate(hit => {
++    const wheel = document.getElementById('wheel');
++    const box = wheel.getBoundingClientRect();
++    const point = degrees => ({
++      clientX: box.left + box.width * (0.5 + 0.37 * Math.cos(degrees * Math.PI / 180)),
++      clientY: box.top + box.height * (0.5 + 0.37 * Math.sin(degrees * Math.PI / 180))
++    });
++    const pointer = (type, degrees) => new PointerEvent(type, {
++      bubbles: true, pointerType: 'touch', pointerId: 1, isPrimary: true, ...point(degrees)
++    });
++    hit.dispatchEvent(pointer('pointerdown', 0));
++    const event = pointer('pointermove', 180);
++    Object.defineProperty(event, 'getCoalescedEvents', { value: () => [point(60), point(120), point(180)] });
++    hit.dispatchEvent(event);
++    hit.dispatchEvent(pointer('pointerup', 180));
++    const arc = document.getElementById('dial-arc');
++    return {
++      bpm: document.getElementById('bpm-val').textContent,
++      aria: document.getElementById('tempo-dial').getAttribute('aria-valuetext'),
++      scale: document.getElementById('wheel-rot').getAttribute('transform'),
++      filled: 1 - parseFloat(arc.style.strokeDashoffset) / arc.getTotalLength()
++    };
++  });
++  assert.equal(result.bpm, '160');
++  assert.equal(result.aria, '160 BPM');
++  assert.equal(result.scale, 'rotate(480)');
++  assert.ok(Math.abs(result.filled - 130 / 270) < 0.001, JSON.stringify(result));
++});
++
+ test('3.1 el puntero táctil termina por segundo dedo, cancelación y captura perdida', async t => {
+   const { page } = await openApp(t);
+   const result = await page.evaluate(() => {
+@@ -219,6 +282,46 @@
+   });
+   assert.deepEqual(result, { traces: [3, 3, 3], turn: 120, maximum: 300, reversed: 299, active: false });
+ });
++
++test('3.1 un arrastre táctil del navegador reserva el anillo y permite desplazar desde el centro',
++  { skip: engine !== 'chromium' }, async t => {
++    const { page } = await openApp(t, { width: 390, height: 520 }, false, false, { hasTouch: true });
++    await page.evaluate(() => {
++      window.dialTouchTrace = [];
++      for (const type of ['pointerdown', 'pointercancel', 'gotpointercapture', 'pointerup']) {
++        window.addEventListener(type, event => {
++          window.dialTouchTrace.push([type, event.target.id, event.pointerType, event.isTrusted]);
++        });
++      }
++    });
++    const cdp = await page.context().newCDPSession(page);
++    const box = await page.locator('#wheel').boundingBox();
++    const x = Math.round(box.x + box.width / 2);
++    const y = Math.round(box.y + box.height / 2);
++    const radius = Math.round(box.width * 0.37);
++    const point = (degrees, id = 0) => ({
++      x: Math.round(x + radius * Math.cos(degrees * Math.PI / 180)),
++      y: Math.round(y + radius * Math.sin(degrees * Math.PI / 180)), id
++    });
++    const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
++    await touch('touchStart', point(0));
++    await touch('touchMove', point(-15));
++    await touch('touchMove', point(-30));
++    await touch('touchEnd');
++    const value = await page.locator('#tempo-dial').getAttribute('aria-valuenow');
++    const trace = await page.evaluate(() => window.dialTouchTrace);
++    t.diagnostic(JSON.stringify({ value, trace }));
++    assert.equal(value, '90');
++    assert.ok(trace.some(event => event.join() === 'gotpointercapture,dial-hit,touch,true'));
++    assert.ok(trace.some(event => event.join() === 'pointerup,dial-hit,touch,true'));
++    assert.equal(await page.locator('#main').evaluate(node => node.scrollTop), 0);
++
++    await touch('touchStart', { x, y, id: 0 });
++    for (const offset of [20, 45, 80, 120]) await touch('touchMove', { x, y: y - offset, id: 0 });
++    await touch('touchEnd');
++    await page.waitForFunction(() => document.getElementById('main').scrollTop > 0);
++    assert.equal(await page.locator('#tempo-dial').getAttribute('aria-valuenow'), '90');
++  });
+ 
+ test('3.1 el fallback identifica el toque original y mantiene el ajuste por ratón', async t => {
+   const { page } = await openApp(t);
+@@ -297,6 +400,27 @@
+   assert.deepEqual(values, ['100', '120', '120']);
+ });
+ 
++test('3.1 TAP con entrada táctil del navegador registra un solo toque por pulsación', async t => {
++  const { page } = await openApp(t, undefined, false, false, { hasTouch: true });
++  await page.evaluate(() => {
++    window.tapClock = 100;
++    window.tapInput = [];
++    Object.defineProperty(performance, 'now', { value: () => window.tapClock });
++    const button = document.getElementById('btn-tap');
++    for (const type of ['touchstart', 'mousedown']) {
++      button.addEventListener(type, event => window.tapInput.push([type, event.isTrusted]));
++    }
++  });
++  const button = page.locator('#btn-tap');
++  const tempo = page.locator('#tempo-dial');
++  await button.tap();
++  assert.equal(await tempo.getAttribute('aria-valuenow'), '100');
++  await page.evaluate(() => { window.tapClock = 600; });
++  await button.tap();
++  assert.equal(await tempo.getAttribute('aria-valuenow'), '120');
++  assert.deepEqual(await page.evaluate(() => window.tapInput), [['touchstart', true], ['touchstart', true]]);
++});
++
+ async function measureFonts(page) {
+   return page.evaluate(async () => {
+     const sample = 'Metrónomo — compás 1234567890 Wmi';
+@@ -1167,6 +1291,8 @@
+   await page.locator('#sel-beats').selectOption('3');
+   await page.evaluate(() => SetlistTempo.setBpm(300));
+   assert.equal(await page.locator('#beats .dot').count(), 3);
++  await page.getByRole('slider', { name: 'Tempo' }).press('PageDown');
++  assert.equal(await page.locator('#bpm-val').textContent(), '295');
+   await page.locator('#beats .dot.on').waitFor();
+   assert.match(await play.textContent(), /Parar/);
+   await play.click();
+--- a/docs/studio-edition/10-PROGRESS.md
++++ b/docs/studio-edition/10-PROGRESS.md
+@@ -246,3 +246,11 @@
+ Matriz final · 91/91 unitarios, 80/80 en Chromium 156 y 78/80 en WebKit Windows 2368, con 2 omisiones y cero fallos en esa matriz. Chromium ejecutó el MP3 sintético. WebKit omitió ese caso y el arrastre de playlists dependiente de CDP. En un sondeo separado, el resultado del MP3 siguió oculto tras 30 segundos en WebKit, cuyo entorno carecía de AudioContext. Ambos motores usaron loopback y bloquearon tráfico externo.
+ 
+ Pendientes Android 7 y actual con sus versiones reales de WebView, Safari físico, TalkBack, VoiceOver, tacto, giro, zoom, hápticos y validaciones físicas de las fases previas. La aceptación corresponde al propietario después de la revisión independiente.
++
++### Revisión independiente de 3.1 · 2026-12-14
++
++Dictamen favorable para la cobertura web ejecutada, con validación física y aceptación del propietario pendientes. Se corrigió un hallazgo de gravedad media. Dos cambios externos sucesivos podían devolver el mismo BPM al gesto y dejar activa una fracción angular obsoleta. Se conserva el reanclaje en la primera muestra siguiente. La reproducción pasó de `100 → 140 → 101 → 101 → 102` en rojo a `100 → 140 → 100 → 100 → 101` en verde.
++
++Q0 registró 91 unitarios aprobados. La matriz de navegador registró 82 aprobados en Chromium y 79 aprobados con 3 omisiones en WebKit Windows, con cero fallos. La pasada focalizada final de Q7, Q4 y Q8 registró 17 aprobados en Chromium y 16 aprobados con 1 omisión en WebKit. Chromium recibió un arrastre táctil del navegador con captura y desplazamiento desde el centro. Ambos motores recibieron pulsaciones táctiles en TAP sin la duplicación por ratón. WebKit Windows verificó la degradación sin AudioContext. [Dictamen, evidencias y diff incremental](evidence/3.1/review.md).
++
++3.1 sigue en revisión independiente para el cierre del propietario. Permanecen pendientes el arrastre en Safari físico y Android, WebView real, giro, zoom, TalkBack, VoiceOver y hápticos de hardware.

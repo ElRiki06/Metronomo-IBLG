@@ -5,7 +5,7 @@
 
   var data = window.SetlistData;
   var preferences = window.SetlistPreferences.create();
-  var MIN_BPM = 30, MAX_BPM = 300, DEG_PER_BPM = 3; // 360 grados = 120 BPM
+  var MIN_BPM = 30, MAX_BPM = 300;
 
   /* ================= utilidades ================= */
   function $(id) { return document.getElementById(id); }
@@ -104,6 +104,7 @@
   }
 
   /* ================= motor del metrónomo ================= */
+  var metro = window.ST.createMetroView(document, window.SetlistMotion);
   var transport = window.ST.createPlayback(window.ST.createWebAudio(), transportConfig());
   var transportView, seq = 0, pendingConfig = 0, wake = null, wakeRequest = 0;
 
@@ -127,10 +128,12 @@
     if (kind === 'configure') {
       pendingConfig = request.seq;
       $('bpm-val').setAttribute('aria-busy', 'true');
+      metro.renderTransport(view, !!transportActive(view));
     }
     transport.send(request).then(function (ack) {
       if (!ack.accepted && request.seq === seq) {
         clearPendingConfig();
+        metro.renderTransport(transportView, false);
         transport.snapshot().then(projectTransport);
       }
     });
@@ -145,15 +148,6 @@
     return view && (view.status === 'starting' || view.status === 'playing');
   }
 
-  function clearFlash() {
-    var d = $('beats').children;
-    for (var i = 0; i < d.length; i++) d[i].classList.remove('on');
-  }
-  function flash(beat) {
-    clearFlash();
-    var d = $('beats').children;
-    if (d[beat]) d[beat].classList.add('on');
-  }
   function lockScreen() {
     var request = ++wakeRequest;
     try {
@@ -176,18 +170,17 @@
     if (pendingConfig && (!transportActive(snapshot) || snapshot.appliedSeq === pendingConfig)) clearPendingConfig();
     if (snapshot.status === 'playing' && (!previous || previous.status !== 'playing')) lockScreen();
     if (!transportActive(snapshot)) {
-      clearFlash();
       unlockScreen();
     }
-    var button = $('btn-play'), active = !!transportActive(snapshot);
-    button.innerHTML = active ? '&#9632; Parar' : '&#9654; Iniciar';
-    button.classList.toggle('on', active);
+    renderBeats();
+    metro.renderTransport(snapshot, !!pendingConfig);
     renderCompact();
     if (snapshot.status === 'error') toast('No se pudo iniciar o mantener el audio web.');
     if (snapshot.status === 'interrupted') toast('El dispositivo interrumpió el audio web.');
   }
   transport.subscribe(projectTransport, function (pulse) {
-    if (transportView && pulse.session === transportView.session && pulse.revision === transportView.revision) flash(pulse.index);
+    if (transportView && pulse.session === transportView.session && pulse.revision === transportView.revision &&
+        pulse.engineId === transportView.engineId) metro.pulse(pulse.index);
   });
   transport.snapshot().then(projectTransport);
 
@@ -242,65 +235,8 @@
   }
 
   /* ---- rueda ---- */
-  function buildTicks() {
-    var NS = 'http://www.w3.org/2000/svg', g = $('wheel-rot');
-    for (var i = 0; i < 24; i++) {
-      var major = i % 2 === 0;
-      var l = document.createElementNS(NS, 'line');
-      l.setAttribute('class', 'tick' + (i === 0 ? ' t0' : (major ? ' major' : '')));
-      l.setAttribute('x1', '0'); l.setAttribute('y1', '-132');
-      l.setAttribute('x2', '0'); l.setAttribute('y2', major ? '-110' : '-120');
-      l.setAttribute('transform', 'rotate(' + (i * 15) + ')');
-      g.appendChild(l);
-    }
-  }
-  var wheel = $('wheel'), drag = null;
-  function feedbackDial(value) {
-    if (window.SetlistFeedback && typeof window.SetlistFeedback.emit === 'function') {
-      window.SetlistFeedback.emit('dial', value);
-    }
-  }
-  function angleOf(pt) {
-    var r = wheel.getBoundingClientRect();
-    return Math.atan2(pt.clientY - (r.top + r.height / 2), pt.clientX - (r.left + r.width / 2)) * 180 / Math.PI;
-  }
-  function dragStart(pt) {
-    drag = { last: angleOf(pt), acc: music.bpm };
-    $('main').classList.add('tempo-gesture');
-  }
-  function dragMove(pt) {
-    if (!drag) return;
-    var a = angleOf(pt), d = a - drag.last;
-    if (d > 180) d -= 360;
-    if (d < -180) d += 360;
-    drag.last = a;
-    drag.acc = clamp(drag.acc + d / DEG_PER_BPM, MIN_BPM, MAX_BPM);
-    var v = Math.round(drag.acc);
-    if (v !== music.bpm) {
-      setBpm(v);
-      feedbackDial(v);
-    }
-  }
-  function dragEnd() {
-    var active = !!drag;
-    drag = null;
-    $('main').classList.remove('tempo-gesture');
-    return active;
-  }
-
-  wheel.addEventListener('touchstart', function (e) { e.preventDefault(); if (e.touches.length) dragStart(e.touches[0]); }, { passive: false });
-  wheel.addEventListener('touchmove', function (e) { e.preventDefault(); if (e.touches.length) dragMove(e.touches[0]); }, { passive: false });
-  wheel.addEventListener('touchend', dragEnd);
-  wheel.addEventListener('touchcancel', dragEnd);
-  wheel.addEventListener('mousedown', function (e) { e.preventDefault(); dragStart(e); });
-  document.addEventListener('mousemove', function (e) { if (drag) dragMove(e); });
-  document.addEventListener('mouseup', dragEnd);
-  wheel.addEventListener('wheel', function (e) {
-    e.preventDefault();
-    var before = music.bpm;
-    setBpm(before + (e.deltaY < 0 ? 1 : -1));
-    if (music.bpm !== before) feedbackDial(music.bpm);
-  }, { passive: false });
+  var dial = window.ST.createDial($('tempo-dial'), $('wheel'), $('dial-hit'),
+    $('wheel-rot'), $('dial-arc'), $('main'), function () { return music.bpm; }, setBpm);
 
   var tapBtn = $('btn-tap');
   tapBtn.addEventListener('touchstart', function (e) { e.preventDefault(); tap(); }, { passive: false });
@@ -371,42 +307,25 @@
 
   /* ================= render ================= */
   function renderBeats() {
-    var h = '';
-    for (var i = 0; i < music.beats; i++) h += '<span class="dot' + (i === 0 ? ' first' : '') + '"></span>';
-    $('beats').innerHTML = h;
+    metro.renderBeats(transportActive(transportView) ? transportView.config : transportConfig().config);
   }
   function renderMetro() {
-    $('bpm-val').textContent = fmt(music.bpm);
-    $('tempo-name').textContent = tempoName(music.bpm);
-    $('wheel-rot').setAttribute('transform', 'rotate(' + ((music.bpm * DEG_PER_BPM) % 360) + ')');
-    $('sel-beats').value = String(music.beats);
-    $('chk-sound').checked = !!music.sound;
-
-    var s = music.currentId ? songById(music.currentId) : null;
-    $('now-title').textContent = s ? s.title : 'Tempo libre';
-    var sub = 'Gira la rueda o toca TAP';
-    if (s) {
-      sub = s.artist || '';
-      if (roundBpm(s.bpm) !== roundBpm(music.bpm)) sub = (sub ? sub + ' · ' : '') + 'original: ' + fmt(s.bpm) + ' BPM';
+    var song = music.currentId ? songById(music.currentId) : null;
+    var playlist = music.list ? plById(music.list.id) : null;
+    var subtitle = song ? (song.artist || '') : 'Gira la rueda o toca TAP';
+    if (song && roundBpm(song.bpm) !== roundBpm(music.bpm)) {
+      subtitle = (subtitle ? subtitle + ' · ' : '') + 'original: ' + fmt(song.bpm) + ' BPM';
     }
-    $('now-sub').textContent = sub;
-if (music.catalogBpm) {
-$('now-title').textContent = 'Tempo de catálogo';
-$('now-sub').textContent = 'Sonovault · solo esta sesión';
-}
-
+    metro.renderMusic({
+      bpm: fmt(music.bpm), tempoName: tempoName(music.bpm), beats: music.beats, sound: !!music.sound,
+      visible: run.tab === 'metro',
+      title: music.catalogBpm ? 'Tempo de catálogo' : (song ? song.title : 'Tempo libre'),
+      subtitle: music.catalogBpm ? 'Sonovault · solo esta sesión' : subtitle,
+      update: !!song,
+      list: playlist ? { name: playlist.name, position: music.list.index + 1, total: playlist.songIds.length } : null
+    });
+    dial.render(music.bpm);
     renderCompact();
-    var lb = $('listbar');
-    var pl = music.list ? plById(music.list.id) : null;
-    if (pl) {
-      lb.classList.remove('hidden');
-      $('listbar-name').textContent = pl.name;
-      $('listbar-pos').textContent = (music.list.index + 1) + ' de ' + pl.songIds.length;
-      $('btn-prev').disabled = music.list.index <= 0;
-      $('btn-next').disabled = music.list.index >= pl.songIds.length - 1;
-    } else {
-      lb.classList.add('hidden');
-    }
   }
   function visibleSongs() {
     var q = run.search.trim().toLowerCase();
@@ -674,6 +593,8 @@ $('now-sub').textContent = 'Sonovault · solo esta sesión';
   }
 
   function renderRoute(entry, previous) {
+    dial.cancel();
+    if (previous && previous.tab === 'metro' && entry.tab !== 'metro') metro.cancelTempo();
     if (previous && previous.tab === 'detect' && entry.tab !== 'detect' && window.BpmDetector) window.BpmDetector.onLeave();
     if (entry.tab === 'playlists' && playlistView.detailId !== entry.id) {
       playlistView.detailId = entry.id;
@@ -1271,7 +1192,7 @@ if (music.catalogBpm) { toast('El BPM de catálogo es temporal y no se guarda en
       home: preferences.get().startTab, android: android, scroller: $('main'),
       view: function (entry) { return $('view-' + entry.tab); },
       heading: routeHeading, render: renderRoute, animate: shell.animate,
-      cancelGesture: function () { return cancelPlaylistDrag() || dragEnd(); }, modalOpen: isModalOpen,
+      cancelGesture: function () { return dial.cancel() || cancelPlaylistDrag(); }, modalOpen: isModalOpen,
       closeModal: function () { return closeModal('back'); },
       exists: function (id) { return !!plById(id); }
     });
@@ -1324,7 +1245,6 @@ applyCatalogBpm: applyCatalogBpm,
     renderAll();
   });
 
-  buildTicks();
   renderBeats();
   renderAll();
   navigation = installNavigation();

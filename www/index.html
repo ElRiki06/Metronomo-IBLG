@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/sheets.css">
+<link rel="stylesheet" href="css/metro.css">
 </head>
 <body>
 <div id="app">
@@ -31,45 +32,62 @@
         <div id="now-sub" class="now-sub"></div>
       </div>
 
-      <div class="wheel-wrap">
-        <svg id="wheel" viewBox="-160 -160 320 320" aria-label="Rueda de tempo">
-          <circle class="w-ring" r="140"></circle>
-          <g id="wheel-rot"></g>
-          <circle class="w-hub" r="88"></circle>
-          <polygon class="w-pointer" points="0,-138 -10,-158 10,-158"></polygon>
-        </svg>
-        <div class="wheel-center">
-          <div id="bpm-val" class="bpm-val">100</div>
-          <div class="bpm-label">BPM</div>
-          <div id="tempo-name" class="tempo-name">Andante</div>
+      <div class="metro-console">
+        <div class="metro-instrument">
+          <div class="wheel-wrap" id="tempo-dial" role="slider" tabindex="0" aria-label="Tempo"
+               aria-valuemin="30" aria-valuemax="300" aria-valuenow="100" aria-valuetext="100 BPM">
+            <svg id="wheel" viewBox="-160 -160 320 320" aria-hidden="true" focusable="false">
+              <circle class="w-ring" r="140"></circle>
+              <g id="wheel-rot"></g>
+              <circle class="w-hub" r="88"></circle>
+              <path class="dial-track" d="M -104.6518 104.6518 A 148 148 0 1 1 104.6518 104.6518" />
+              <path id="dial-arc" class="dial-arc" d="M -104.6518 104.6518 A 148 148 0 1 1 104.6518 104.6518" />
+              <path class="dial-index" d="M 0 -158 V -138" />
+              <circle id="dial-hit" r="119" stroke-width="80" />
+            </svg>
+            <div class="wheel-center" aria-hidden="true">
+              <div id="bpm-val" class="bpm-val">100</div>
+              <div id="metro-previous-bpm" class="bpm-val metro-previous-bpm"></div>
+              <div class="bpm-label">BPM</div>
+              <div id="tempo-name" class="tempo-name">Andante</div>
+            </div>
+          </div>
+
+          <div class="step-row">
+            <button class="step" data-step="-5">&minus;5</button>
+            <button class="step" data-step="-1">&minus;1</button>
+            <button class="step edit" data-action="edit-bpm" aria-label="Escribir BPM">&#9998;</button>
+            <button class="step" data-step="1">+1</button>
+            <button class="step" data-step="5">+5</button>
+          </div>
+
         </div>
-      </div>
+        <div class="metro-rhythm">
+          <div id="beats" class="beats" aria-hidden="true"></div>
 
-      <div class="step-row">
-        <button class="step" data-step="-5">&minus;5</button>
-        <button class="step" data-step="-1">&minus;1</button>
-        <button class="step edit" data-action="edit-bpm" aria-label="Escribir BPM">&#9998;</button>
-        <button class="step" data-step="1">+1</button>
-        <button class="step" data-step="5">+5</button>
-      </div>
+          <div class="opts-row">
+            <label class="opt metro-compass">Compás
+              <select id="sel-beats">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                <option value="7">7</option><option value="8">8</option><option value="9">9</option>
+                <option value="10">10</option><option value="11">11</option><option value="12">12</option>
+              </select>
+            </label>
+            <label class="opt switch"><input type="checkbox" id="chk-sound" checked> Sonido</label>
+          </div>
 
-      <div id="beats" class="beats"></div>
+          <div class="main-actions">
+            <button id="btn-tap" class="btn-tap">TAP</button>
+            <button id="btn-play" class="btn-play" data-action="toggle-play"><span id="metro-play-icon" aria-hidden="true">&#9654;</span> <span id="metro-play-label">Iniciar</span></button>
+          </div>
 
-      <div class="opts-row">
-        <label class="opt">Compás
-          <select id="sel-beats">
-            <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-            <option value="4">4</option><option value="5">5</option><option value="6">6</option>
-            <option value="7">7</option><option value="8">8</option><option value="9">9</option>
-            <option value="10">10</option><option value="11">11</option><option value="12">12</option>
-          </select>
-        </label>
-        <label class="opt switch"><input type="checkbox" id="chk-sound" checked> Sonido</label>
-      </div>
-
-      <div class="main-actions">
-        <button id="btn-tap" class="btn-tap">TAP</button>
-        <button id="btn-play" class="btn-play" data-action="toggle-play">&#9654; Iniciar</button>
+          <div id="metro-status" class="metro-status" role="status">
+            <span id="metro-state">Detenido</span>
+            <span id="metro-pending" hidden>Aplicando configuración</span>
+            <span id="metro-applied" hidden></span>
+          </div>
+        </div>
       </div>
 
       <button class="detect-entry" type="button" data-action="open-detect">
@@ -333,6 +351,8 @@
 <script src="ui/navigation.js"></script>
 <script src="ui/sheets.js"></script>
 <script src="ui/shell.js"></script>
+<script src="ui/dial.js"></script>
+<script src="views/metro.js"></script>
 <script src="app.js"></script>
 <script>
 (function () {

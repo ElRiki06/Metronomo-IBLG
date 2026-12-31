@@ -1,13 +1,13 @@
 # Progreso y autorizaciones
 
-Corte 2026-12-14 · master · a4db3d2 como base de 2.1 · 1.1 y 1.2 integradas técnicamente y pendientes de validación física y aceptación. 1.3 tiene dictamen técnico independiente favorable en escritorio e integración técnica autorizada. 1.4 tiene dictamen técnico independiente favorable en escritorio, con validación física y aceptación pendientes. 2.1 y 2.2 integradas técnicamente con validaciones físicas pendientes; 2.3 queda en revisión independiente. Conservar el APK preexistente sin seguimiento. Los resultados de 01 son línea base, no aceptación de fases futuras.
+Corte R1 2026-12-16 · HEAD `4297ff6`, con 3.1 y 3.2 revisadas en escritorio pero aún sin confirmar en el árbol. R1 registra 0.2 como aceptada por instrucción del propietario, con fecha 2026-12-11 consignada en 10; el dictamen 12 del mismo día aún dice «en revisión» y solicita aprobación, discrepancia anotada en 09. 1.1 fue integrada por autorización del propietario el 2026-12-13. No consta dictamen independiente separado previo para 0.2 ni 1.1 (desviación registrada en 09). 1.1 y 1.2 siguen pendientes de validación física y aceptación. 1.3 y 1.4 tienen dictámenes técnicos independientes favorables en escritorio e integración técnica autorizada; su validación física y aceptación siguen pendientes según cada ficha. El propietario confirmó la integración técnica de F2 con verificaciones físicas pendientes. 3.1 está integrada técnicamente. 3.2 fue revisada en escritorio con dictamen favorable el 2026-12-14; sigue pendiente de validación física y aceptación expresa. R1 está En revisión independiente. Conservar el APK preexistente sin seguimiento. Los resultados de 01 sirven como línea base.
 
 |Fase|Estado|Unidades y dependencia directa|Cierre requerido|
 |---|---|---|---|
 |F0 Definición del producto|0.1 y 0.2 aceptadas, 0.3 aplazada|0.1 ← —<br>0.2 ← 0.1<br>0.3 ← 0.2|Paridad, estrategia de firma e infraestructura|
 |F1 Fundamentos y marca|1.1 y 1.2 integradas técnicamente. 1.3 y 1.4 verificadas en escritorio. Validación física y aceptación pendientes.|1.1 ← 0.2<br>1.2 ← 1.1<br>1.3 ← 0.2<br>1.4 ← 1.2 1.3|Marca, dependencias y datos|
-|F2 Shell y navegación|2.1 y 2.2 integradas técnicamente · 2.3 en revisión independiente|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
-|F3 Metrónomo|Pendiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
+|F2 Shell y navegación|Integrada técnicamente · verificaciones físicas pendientes|2.1 ← 1.3 1.4<br>2.2 ← 2.1<br>2.3 ← 2.2|Navegación y foco|
+|F3 Metrónomo|3.1 integrada técnicamente · 3.2 en revisión independiente|3.1 ← 2.3<br>3.2 ← 3.1|Dial y controles|
 |F4 Audio y reproducción persistente|Pendiente|4.1 ← 3.2<br>4.2 ← 4.1<br>4.3 ← 4.2|Audio físico y bloqueo|
 |F5 Modo escenario|Pendiente|5.1 ← 4.3<br>5.2 ← 5.1|Ensayo en dos ejes|
 |F6 Biblioteca|Pendiente|6.1 ← 5.2|Paridad y teclado|
@@ -25,17 +25,17 @@ Todas las columnas de aprobación comienzan sin conceder. No inferir permisos de
 |ID|Estado|Titular|Evidencia y SHA|Revisión|Propietario|Commit / push|
 |---|---|---|---|---|---|---|
 |0.1|Aceptada|S|[Dictamen 0.1](11-REVIEW-0-1.md) · ff29fb9|Dictamen técnico favorable|Aceptación definitiva expresa del propietario en este chat, 2026-12-11|— / —|
-|0.2|Aceptada|S|[Dictamen 0.2](12-UPDATE-AND-DISTRIBUTION.md#dictamen-02--continuidad-y-plan-de-distribución) · ff29fb9 · Q18/Q22 parciales|Pendiente de revisión independiente|Aceptación definitiva expresa del propietario en este chat, 2026-12-11|— / —|
+|0.2|Aceptada según instrucción R1|S|[Dictamen 0.2](12-UPDATE-AND-DISTRIBUTION.md#dictamen-02--continuidad-y-plan-de-distribución) · ff29fb9 · Q18/Q22 parciales|No consta dictamen independiente separado previo a la aceptación|10 registra aceptación del propietario el 2026-12-11; el dictamen 12 del mismo día aún indica «en revisión» y solicita aprobación; discrepancia en 09|— / —|
 |0.3|Aplazada por el propietario|S|Identidad permanente y copia cifrada original preservadas. Workflow privado sin firma y firmador local preparados. Copia portátil adicional guiada. Pendientes creación interactiva, recuperación en otro equipo, ejecución remota autorizada y firma verificada del candidato.|—|—|— / —|
-|1.1|Implementada · pendiente física y de aceptación|T|[Inventario, Q0/Q1 y matriz](13-INVENTARIO-1-1.md) · ff29fb9|Pendiente de revisión independiente|A · Compás abierto aprobada. Distribución autorizada bajo condición de verificación para Nunito 5.2.5, Lucide Static 0.468.0 y Anime.js 3.2.2. Anime.js permanece como candidato.|— / —|
+|1.1|Implementada · pendiente física y de aceptación|T|[Inventario, Q0/Q1 y matriz](13-INVENTARIO-1-1.md) · ff29fb9|No consta dictamen independiente separado previo a la integración|A · Compás abierto aprobada. El propietario autorizó integrar técnicamente 1.1 para ejecutar 1.2 el 2026-12-13; desviación registrada en 09. Anime.js permanece como candidato.|— / —|
 |1.2|Integrada técnicamente · pendiente física y de aceptación|Q|[Evidencia Q0/Q1/Q15](evidence/1.2/) · [diff incremental](evidence/1.2/review-delta.patch) · ff29fb9|Dictamen técnico independiente favorable|El propietario autorizó la integración técnica de 1.2 el 2026-12-13. Validaciones físicas pendientes.|— / —|
 |1.3|Verificada en escritorio · integración técnica autorizada; aceptación y física pendientes|S|[Revisión independiente](evidence/1.3/review.md) · [diff de revisión](evidence/1.3/review-delta.patch)|Dictamen técnico favorable|El propietario autorizó integrar técnicamente 1.3 el 2026-12-14. Validaciones físicas pendientes.|— / —|
 |1.4|Verificada en escritorio · validación física y aceptación pendientes|S|[Revisión independiente](evidence/1.4/review.md) · [diff incremental](evidence/1.4/review-delta.patch) · [avisos npm](evidence/1.4/security-review.md)|Dictamen técnico favorable|Anime.js fuera del arranque. Validación física de Haptics pendiente.|— / —|
 |2.1|Integrada técnicamente · física y aceptación pendientes|S|[Q0, Q2 y Q8](evidence/2.1/README.md) · [diff incremental](evidence/2.1/2-1-incremental.patch)|[Dictamen técnico favorable en escritorio](evidence/2.1/review.md)|Integración autorizada para 2.2. Escucha, latencia y recuperación físicas pendientes.|— / —|
 |2.2|Integrada técnicamente · pendiente física y aceptación|S|[Q0, Q5 y Q15](evidence/2.2/README.md) · [diff incremental](evidence/2.2/incremental.patch)|Dictamen técnico favorable|El propietario autorizó integrar técnicamente 2.2 para 2.3 el 2026-12-14. Validaciones físicas y aceptación pendientes.|— / —|
-|2.3|En revisión independiente|T|Q0 89/89; Studio Chromium 44/44 y WebKit 44/44; playlists Chromium 24/25 y WebKit 23/25 con omisiones documentadas. Diff incremental y capturas comparativas entregados fuera del repositorio.|Pendiente|El propietario autorizó 2.3 el 2026-12-14. Revisión física y aceptación pendientes.|— / —|
-|3.1|Pendiente|D|—|—|—|— / —|
-|3.2|Pendiente|T|—|—|—|— / —|
+|2.3|Integrada técnicamente · validación física y aceptación pendientes|T|[Revisión independiente](evidence/2.3/review.md) · `4297ff6`|Dictamen técnico de escritorio|El propietario confirmó la integración de F2 y conservó las validaciones físicas.|`4297ff6` / confirmado por el propietario|
+|3.1|Integrada técnicamente · validación física y aceptación pendientes|D|[Revisión independiente](evidence/3.1/review.md) · base `4297ff6`|Dictamen técnico de escritorio|El propietario autorizó la integración para 3.2 y conservó sus validaciones físicas pendientes.|— / —|
+|3.2|Revisada en escritorio · dictamen favorable 2026-12-14 · pendiente física y aceptación|T|Q0, Q7, Q8 y Q15 · base `4297ff6` con revisión de 3.1 · [dictamen](evidence/3.2/review.md) · [custodia](evidence/3.2/custody-manifest.csv)|Dictamen técnico independiente favorable en escritorio|El propietario autorizó integrar 3.1, aplazar Escenario y los controles R05, y actualizar la comparación geométrica de Metro en Q15. Aceptación de 3.2 pendiente.|— / —|
 |4.1|Pendiente|S|—|—|—|— / —|
 |4.2|Pendiente|S|—|—|—|— / —|
 |4.3|Pendiente|S|—|—|—|— / —|
@@ -55,14 +55,15 @@ Todas las columnas de aprobación comienzan sin conceder. No inferir permisos de
 |11.2|Pendiente|T|—|—|—|— / —|
 |12.1|Pendiente|S|—|—|—|— / —|
 |12.2|Pendiente|L|—|—|—|— / —|
+|R1 · Reconciliación documental, custodia y cierre|En revisión independiente|S|Cambios documentales y manifests R1|Pendiente de dictamen independiente|Autorizada por el propietario el 2026-12-16; aceptación pendiente|— / —|
 
 ## Protocolo de actualización
 
 1. Leer [06](06-MASTER-EXECUTION-PLAN.md) solo fila y condiciones comunes, copiar ficha de [08](08-AGENT-PROMPTS.md). Confirmar estado de predecesores y permisos. Reservar archivos compartidos. Un integrador mantiene esta tabla.
 2. Al abrir tarea anotar fecha, sesión, harness real, HEAD, cambios preexistentes y estado «En curso». Estados posibles, Pendiente → En curso → En revisión → Verificada → Aceptada. Usar Bloqueada, Pendiente físico o Reabierta cuando proceda y explicar qué falta y a quién corresponde.
 3. En cada cierre adjuntar aquí referencia a diff sanitizado, Q y comandos reales, resumen rojo/verde, omitidas, equipo físico o emulado, incidencias, rollback y deuda. Registrar decisiones en 09 solo si cambian un criterio. No copiar rutas sensibles ni credenciales. Si se coordina en paralelo consolidar en una sola actualización.
-4. Revisor distinto registra dictamen sobre la base exacta. Propietario acepta fase y separadamente puede autorizar commit y push. Registrar texto de alcance, archivos, SHA y fecha de ambos actos. Para medir un candidato nativo se permite solicitar estos dos permisos con el estado Pendiente físico. Ese push no acepta la fase. Tras Actions registrar run, SHA, checksum y resultado. Si cambia código reabrir pruebas afectadas.
-5. Registrar integración técnica, estado de validación física y aceptación por separado. El pendiente físico permite trabajo independiente con autorización, y un defecto crítico confirmado bloquea lo que dependa de él. El checkpoint queda aceptado solo con todas las unidades requeridas verificadas, evidencia física donde corresponde y conformidad del propietario. Si falla una actualización o una prueba crítica retener distribución y preservar último estado válido.
+4. Un revisor distinto registra dictamen sobre la base exacta. Tras dictamen favorable, el propietario acepta expresamente el cierre técnico/documental. Commit y push se ejecutan juntos en un único acto autorizado; no hay commit automático ni push sin aceptación. El push a main/master dispara build-apk.yml, que debe generar el APK del mismo SHA. Registrar alcance, archivos, SHA, fecha, run y artefacto. La aceptación física se registra aparte, puede quedar pendiente y una prueba física fallida puede reabrir la fase. Si cambia código reabrir pruebas afectadas.
+5. Registrar integración técnica, validación física, aceptación técnica/documental y aceptación física por separado. La cadena de dependencias técnicas es estricta. Con dictamen independiente favorable y aceptación expresa del propietario, el pendiente físico puede permanecer abierto y el trabajo técnico siguiente autorizado puede continuar en orden; eso no acredita aceptación física. Una falla física posterior puede reabrir la fase. Un defecto crítico confirmado bloquea lo que dependa de él. Si falla una actualización o una prueba crítica retener distribución y preservar último estado válido.
 
 ### Entrada inicial
 
@@ -236,3 +237,118 @@ Dictamen favorable para el corte web de escritorio. Las reproducciones confirmar
 Q0, Q5, Q6 y Q13, con regresiones Q2, Q8 y Q15 · 89 unitarios, 74 aprobados en Chromium con MP3 sintético y 72 en WebKit Windows con dos omisiones (arrastre CDP y MP3). Cero fallos en las matrices finales. Las cinco pruebas focalizadas se repitieron en ambos motores tras sincronizar la aserción con el cierre nativo. [Informe, rojo/verde y resultados](evidence/2.3/review.md) · [Diff respecto a Luna](evidence/2.3/review-delta.patch).
 
 Pendientes Android 7 y actual, WebView y Safari físicos, TalkBack, VoiceOver, IME, zoom, giro y tacto. La aceptación del propietario sigue pendiente. Sin avance a 3.1.
+
+### Ejecución de 3.1 · 2026-12-14
+
+El anillo Black & Mint presenta 24 marcas, testigo fijo y arco de 270° con hueco inferior. El slider expone el BPM inmediato y admite pasos de 1, saltos de 5 y extremos desde el teclado. Ratón y toque comparten el acumulador angular con zona muerta y reanclaje. La sesión de 2.1 aplica el valor y mantiene la persistencia confirmada por el propietario. El BPM ordinario se conserva al recargar y el de catálogo permanece en sesión. El gestor de 1.4 aplica la frecuencia de impactos.
+
+TDD · las dos pruebas unitarias fallaron al faltar la lógica angular y de teclado. Chromium reprodujo la ausencia del slider. Después, ambos motores registraron `100 → 101 → 101 → 104 → 104` al cruzar ±180°, pasar por el centro y cancelar al girar. Las pruebas cubren una vuelta de 120 BPM, inversión en el tope, dos dedos, cancelación, captura perdida, fallback, teclas, TAP y persistencia. Q4 ejercitó los cuatro perfiles, la reducción del sistema, la ventana háptica de 80 ms y los 50 ciclos del gestor de movimiento.
+
+Matriz final · 91/91 unitarios, 80/80 en Chromium 156 y 78/80 en WebKit Windows 2368, con 2 omisiones y cero fallos en esa matriz. Chromium ejecutó el MP3 sintético. WebKit omitió ese caso y el arrastre de playlists dependiente de CDP. En un sondeo separado, el resultado del MP3 siguió oculto tras 30 segundos en WebKit, cuyo entorno carecía de AudioContext. Ambos motores usaron loopback y bloquearon tráfico externo.
+
+Pendientes Android 7 y actual con sus versiones reales de WebView, Safari físico, TalkBack, VoiceOver, tacto, giro, zoom, hápticos y validaciones físicas de las fases previas. La aceptación corresponde al propietario después de la revisión independiente.
+
+### Integración técnica de 3.1 y ejecución de 3.2 · 2026-12-14
+
+La vista del metrónomo separa la proyección visual de los comandos musicales. El dial sigue ligado al BPM solicitado. Durante una configuración pendiente la vista muestra el BPM y compás efectivos, y los segmentos siguen el patrón aplicado hasta la confirmación del transporte. Los pulsos se proyectan desde los eventos vigentes. La cifra del dial se escribe inmediatamente y el fundido opcional de la cifra anterior usa el gestor de movimiento. La disposición compacta mantiene visible el estado encima de la cápsula a 320×568.
+
+En el rojo, el paso −5 medía 42 px de alto, faltaba el estado de configuración pendiente y, en la primera composición móvil, la cápsula tapaba el estado. Se añadieron pruebas de estos casos, capturas por motor y nueva geometría del metrónomo en Q15 con autorización. Las comprobaciones de cápsula, reflujo, recortes, foco y flujos se conservan. La validación física de 3.1 continúa pendiente. El acceso a Escenario se aplaza a 5.2 y los ajustes R05 permanecen en sus fichas. 3.2 queda en revisión independiente.
+
+Q0 registró 91 unitarios aprobados. La matriz de navegador registró 87 aprobados en Chromium y 84 en WebKit Windows 2368 con tres omisiones, sin fallos. Después del ajuste de altura compacta, la pasada focalizada de 3.2, Q8 y Q15 registró 12 aprobados en cada motor. WebKit mantiene las omisiones de los dos gestos dependientes de CDP y el MP3 por su entorno sin AudioContext. El escaneo axe de Metrónomo registró cero infracciones automáticas y un contraste por revisar. Siguen pendientes WebView y Safari físicos, lectores de pantalla y pruebas físicas de la fase 3.
+
+### Revisión independiente de 3.1 · 2026-12-14
+
+Dictamen favorable para la cobertura web ejecutada, con validación física y aceptación del propietario pendientes. Se corrigió un hallazgo de gravedad media. Dos cambios externos sucesivos podían devolver el mismo BPM al gesto y dejar activa una fracción angular obsoleta. Se conserva el reanclaje en la primera muestra siguiente. La reproducción pasó de `100 → 140 → 101 → 101 → 102` en rojo a `100 → 140 → 100 → 100 → 101` en verde.
+
+Q0 registró 91 unitarios aprobados. La matriz de navegador registró 82 aprobados en Chromium y 79 aprobados con 3 omisiones en WebKit Windows, con cero fallos. La pasada focalizada final de Q7, Q4 y Q8 registró 17 aprobados en Chromium y 16 aprobados con 1 omisión en WebKit. Chromium recibió un arrastre táctil del navegador con captura y desplazamiento desde el centro. Ambos motores recibieron pulsaciones táctiles en TAP sin la duplicación por ratón. WebKit Windows verificó la degradación sin AudioContext. [Dictamen, evidencias y diff incremental](evidence/3.1/review.md).
+
+3.1 sigue en revisión independiente para el cierre del propietario. Permanecen pendientes el arrastre en Safari físico y Android, WebView real, giro, zoom, TalkBack, VoiceOver y hápticos de hardware.
+
+### Revisión independiente de 3.2 · 2026-12-14
+
+Se reprodujeron y corrigieron tres hallazgos. El compás de un tiempo vuelve a marcar cada pulso sin depender de un tween. TAP y Parar admiten texto al 200 % y mantienen un objetivo individual alcanzable. Salir del metrónomo cancela el fundido pendiente y retira su callback. Se reforzó Q15 con mediciones por control en los tamaños de entrega y un sondeo de reproducción con canción intermedia.
+
+Q0 registró 91 unitarios aprobados. Chromium aprobó 92 pruebas con el MP3 sintético. WebKit Windows registró 88 aprobadas, dos omisiones CDP y dos fallos en la pasada con MP3: agotamiento del plazo del detector y un timeout de navegación. La repetición aislada de WebKit registró 89 aprobadas, cero fallos y tres omisiones, incluido el MP3. El caso de navegación pasó en esa repetición.
+
+El dictamen, las ejecuciones de Q0/Q7/Q8/Q15, las capturas y el diff incremental sin Markdown están en la [evidencia de revisión](evidence/3.2/review.md). 3.2 queda revisada en escritorio con dictamen favorable del 2026-12-14. Permanecen pendientes Safari y WebView físicos, giro e insets, zoom, teclado IME, TalkBack, VoiceOver, salida acústica y aceptación expresa del propietario.
+
+## Cierre F3 propuesto: C1 / C2
+
+Propuesta de revisión de alcance, no ejecutada. C1 y C2 son conjuntos de revisión; al cierre se integrarían en un solo acto autorizado de commit y push conforme a A19, solo después del dictamen independiente favorable y la aceptación expresa del propietario. Sin staging, commit ni push en R1.
+
+### C1 · Producto 3.1 + 3.2 revisado
+
+- www/app.js
+- www/index.html
+- www/css/metro.css
+- www/ui/dial.js
+- www/views/metro.js
+- tests/3-1.test.js
+- tests/studio.browser.cjs
+
+### C2 · Documental y evidencia
+
+- .gitignore
+- docs/studio-edition/06-MASTER-EXECUTION-PLAN.md
+- docs/studio-edition/08-AGENT-PROMPTS.md
+- docs/studio-edition/09-DECISIONS-AND-RISKS.md
+- docs/studio-edition/10-PROGRESS.md
+- docs/studio-edition/evidence/3.1/README.md
+- docs/studio-edition/evidence/3.1/custody-manifest.csv
+- docs/studio-edition/evidence/3.2/README.md
+- docs/studio-edition/evidence/3.2/custody-manifest.csv
+
+Archivos locales de evidencia de 3.1 enumerados por el manifiesto:
+- docs/studio-edition/evidence/3.1/agent-browser-a11y.txt
+- docs/studio-edition/evidence/3.1/agent-browser-ax.txt
+- docs/studio-edition/evidence/3.1/chromium-focused.txt
+- docs/studio-edition/evidence/3.1/chromium.txt
+- docs/studio-edition/evidence/3.1/review-delta.patch
+- docs/studio-edition/evidence/3.1/review-red.txt
+- docs/studio-edition/evidence/3.1/review.md
+- docs/studio-edition/evidence/3.1/touch-initial.txt
+- docs/studio-edition/evidence/3.1/unitarios.txt
+- docs/studio-edition/evidence/3.1/webkit-focused.txt
+- docs/studio-edition/evidence/3.1/webkit.txt
+
+Archivos locales de evidencia de 3.2 enumerados por el manifiesto:
+- docs/studio-edition/evidence/3.2/active-geometry-final.txt
+- docs/studio-edition/evidence/3.2/active-geometry.cjs
+- docs/studio-edition/evidence/3.2/ax.txt
+- docs/studio-edition/evidence/3.2/axe.txt
+- docs/studio-edition/evidence/3.2/chromium-final.txt
+- docs/studio-edition/evidence/3.2/chromium-final/chromium-320x568-30.png
+- docs/studio-edition/evidence/3.2/chromium-final/chromium-390x844-120.png
+- docs/studio-edition/evidence/3.2/chromium-final/chromium-390x844-reproduciendo.png
+- docs/studio-edition/evidence/3.2/chromium-final/chromium-768x1024-300.png
+- docs/studio-edition/evidence/3.2/chromium-final/chromium-844x390-100.png
+- docs/studio-edition/evidence/3.2/chromium.txt
+- docs/studio-edition/evidence/3.2/chromium/chromium-320x568-30.png
+- docs/studio-edition/evidence/3.2/chromium/chromium-390x844-120.png
+- docs/studio-edition/evidence/3.2/chromium/chromium-390x844-reproduciendo.png
+- docs/studio-edition/evidence/3.2/chromium/chromium-768x1024-300.png
+- docs/studio-edition/evidence/3.2/chromium/chromium-844x390-100.png
+- docs/studio-edition/evidence/3.2/colors.txt
+- docs/studio-edition/evidence/3.2/playwright-cli-initial.yml
+- docs/studio-edition/evidence/3.2/playwright-cli.txt
+- docs/studio-edition/evidence/3.2/review-delta.patch
+- docs/studio-edition/evidence/3.2/review-red.txt
+- docs/studio-edition/evidence/3.2/review.md
+- docs/studio-edition/evidence/3.2/screenshot-comparison.txt
+- docs/studio-edition/evidence/3.2/unitarios.txt
+- docs/studio-edition/evidence/3.2/vitals.txt
+- docs/studio-edition/evidence/3.2/webkit-compatible.txt
+- docs/studio-edition/evidence/3.2/webkit-final.txt
+- docs/studio-edition/evidence/3.2/webkit-final/webkit-320x568-30.png
+- docs/studio-edition/evidence/3.2/webkit-final/webkit-390x844-120.png
+- docs/studio-edition/evidence/3.2/webkit-final/webkit-768x1024-300.png
+- docs/studio-edition/evidence/3.2/webkit-final/webkit-844x390-100.png
+- docs/studio-edition/evidence/3.2/webkit-local.cjs
+- docs/studio-edition/evidence/3.2/webkit-reflow-red.txt
+- docs/studio-edition/evidence/3.2/webkit.txt
+- docs/studio-edition/evidence/3.2/webkit/webkit-320x568-30.png
+- docs/studio-edition/evidence/3.2/webkit/webkit-390x844-120.png
+- docs/studio-edition/evidence/3.2/webkit/webkit-768x1024-300.png
+- docs/studio-edition/evidence/3.2/webkit/webkit-844x390-100.png
+
+Los elementos con external_link=true permanecen en su ruta externa y se referencian por hash en los manifiestos; esta propuesta no los copia al repositorio. Las copias externas de patches/logs 1.2 y 2.x no se localizaron en las ubicaciones revisadas, aunque las copias locales sí están inventariadas. Los logs sueltos externos de F3 quedan con fase exacta sin confirmar. La aceptación física queda aparte y puede reabrir F3.

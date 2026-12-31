@@ -1,0 +1,98 @@
+name: Private unsigned APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    if: github.event.repository.private == true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '20'
+      - name: Compile unsigned release
+        shell: bash
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17_X64:?Java 17 unavailable}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          npm ci
+          ./node_modules/.bin/cap sync android
+          (cd android && bash ./gradlew --no-daemon :app:assembleRelease)
+      - name: Check and package candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          export CANDIDATE_DIR="$RUNNER_TEMP/setlist-candidate"
+          mkdir "$CANDIDATE_DIR"
+          "$BUILD_TOOLS/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$CANDIDATE_DIR/candidate-unsigned.apk"
+          "$BUILD_TOOLS/zipalign" -c -P 16 4 "$CANDIDATE_DIR/candidate-unsigned.apk"
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import re
+          import struct
+          import subprocess
+          import zipfile
+
+          folder = pathlib.Path(os.environ['CANDIDATE_DIR'])
+          apk = folder / 'candidate-unsigned.apk'
+          raw = apk.read_bytes()
+          with zipfile.ZipFile(apk) as archive:
+              if any(re.match(r'META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|SIG-[^/]+)$', name, re.I)
+                     for name in archive.namelist()):
+                  raise SystemExit('Unexpected JAR signature')
+              end = len(raw) - len(archive.comment) - 22
+              if raw[end:end + 4] != b'PK\x05\x06':
+                  raise SystemExit('Invalid ZIP end record')
+              central = struct.unpack_from('<I', raw, end + 16)[0]
+              if not 16 <= central < end or raw[central:central + 4] != b'PK\x01\x02':
+                  raise SystemExit('Unsupported ZIP central directory')
+              if raw[central - 16:central] == b'APK Sig Block 42':
+                  raise SystemExit('Unexpected APK signing block')
+
+          aapt = pathlib.Path(os.environ['BUILD_TOOLS']) / 'aapt2'
+          badging = subprocess.check_output([str(aapt), 'dump', 'badging', str(apk)], text=True)
+          package = re.search(r"^package: name='com\.setlisttempo\.app' versionCode='([1-9]\d*)' versionName='([^'\r\n]+)'", badging, re.M)
+          if not package or re.search(r'^application-debuggable\b', badging, re.M):
+              raise SystemExit('Unexpected package or debuggable application')
+          provenance = folder / 'provenance.json'
+          manifest = {
+              'schemaVersion': 1,
+              'repository': os.environ['GITHUB_REPOSITORY'],
+              'workflow': '.github/workflows/private-unsigned-apk.yml',
+              'event': os.environ['GITHUB_EVENT_NAME'],
+              'ref': os.environ['GITHUB_REF'],
+              'commit': os.environ['GITHUB_SHA'],
+              'runId': os.environ['GITHUB_RUN_ID'],
+              'runAttempt': os.environ['GITHUB_RUN_ATTEMPT'],
+              'packageId': 'com.setlisttempo.app',
+              'versionCode': int(package[1]),
+              'versionName': package[2],
+              'apk': apk.name,
+              'apkSha256': hashlib.sha256(raw).hexdigest(),
+              'apkBytes': len(raw),
+          }
+          provenance.write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n', encoding='utf-8')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write(f"APK SHA-256: {manifest['apkSha256']}\n\n")
+              summary.write(f"Manifest SHA-256: {hashlib.sha256(provenance.read_bytes()).hexdigest()}\n")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: setlist-unsigned-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/setlist-candidate/candidate-unsigned.apk
+            ${{ runner.temp }}/setlist-candidate/provenance.json
+          if-no-files-found: error
+          retention-days: 7
+

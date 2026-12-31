@@ -1,0 +1,19 @@
+
+Screenshot                Identical
+----------                ---------
+chromium-320x568-30.png        True
+chromium-390x844-120.png       True
+chromium-768x1024-300.png     False
+chromium-844x390-100.png       True
+webkit-320x568-30.png          True
+webkit-390x844-120.png         True
+webkit-768x1024-300.png        True
+webkit-844x390-100.png         True
+
+
+
+  Stream #0:0 (png) -> psnr
+  Stream #1:0 (png) -> psnr
+  psnr:default -> Stream #0:0 (wrapped_avframe)
+[Parsed_psnr_0 @ 000001e3e13ed940] PSNR r:inf g:107.087415 b:inf average:111.858628 min:111.858628 max:111.858628
+

@@ -1,0 +1,66 @@
+/* The SVG hit annulus reserves the two-axis gesture. The hub remains scrollable. */
+#wheel { pointer-events: none; }
+#dial-hit { fill: none; stroke: transparent; pointer-events: stroke; cursor: grab; }
+.tempo-gesture #dial-hit { cursor: grabbing; }
+
+#tempo-dial { border-radius: 50%; }
+#tempo-dial:focus { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-offset); }
+#tempo-dial:focus:not(:focus-visible) { outline: none; }
+
+.dial-track, .dial-arc, .dial-index { fill: none; }
+.dial-track { stroke: var(--muted); stroke-width: 2; }
+.dial-arc { stroke: var(--action); stroke-width: 5; stroke-dasharray: 0 1000; }
+.dial-index { stroke: var(--focus); stroke-width: 4; }
+
+/* The instrument and transport share one reading order in both layouts. */
+#view-metro > * { width: 100%; max-width: 44rem; margin-left: auto; margin-right: auto; }
+#view-metro .step-row { flex-wrap: wrap; }
+#view-metro .step { flex: 1 1 48px; width: 48px; max-width: 56px; min-width: 48px; min-height: 48px; height: auto; margin: 2px; }
+#view-metro .opts-row { flex-wrap: wrap; }
+#view-metro .opt { min-height: 48px; }
+#view-metro .metro-compass { position: relative; }
+#view-metro .metro-compass::after {
+  content: ''; position: absolute; right: 12px; width: 6px; height: 6px;
+  border: solid var(--text); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none;
+}
+#view-metro #sel-beats {
+  -webkit-appearance: none; appearance: none; padding-right: 28px;
+  background: var(--surface); color: var(--text);
+}
+#view-metro #chk-sound { accent-color: var(--action); }
+#view-metro #sel-beats,
+#view-metro .listbar .icon-btn,
+#view-metro .download-link,
+#view-metro [data-action="save-tempo"] { min-width: 48px; min-height: 48px; }
+#view-metro .main-actions { flex-wrap: wrap; }
+#view-metro .main-actions button { min-width: 7rem; min-height: 64px; height: auto; }
+#view-metro #btn-tap { min-width: max(7rem, 2.25em); }
+#view-metro #btn-play { min-width: max(7rem, 3.5em); }
+#view-metro .detect-entry { min-height: 48px; }
+#view-metro .beats { flex-wrap: nowrap; margin: var(--space-3) auto; }
+#view-metro .beats .dot { width: 100%; max-width: 2rem; height: 8px; margin: 2px; border-radius: 3px; }
+#view-metro .beats .dot.first { height: 14px; border-radius: 3px; }
+#view-metro .beats .dot.on { outline: 2px solid var(--focus); outline-offset: 1px; }
+#view-metro .beats .dot.on.arrival { outline-offset: 2px; }
+.metro-status { margin: var(--space-2) 0; color: var(--muted); text-align: center; }
+.metro-status.is-muted { color: var(--text); }
+.metro-status span:not([hidden]) + span:not([hidden])::before { content: ' · '; }
+.metro-previous-bpm { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; opacity: 0; }
+
+@media (max-width: 359px) and (max-height: 620px) {
+  #view-metro .wheel-wrap { max-width: 160px; }
+  #view-metro .beats { margin-top: var(--space-1); margin-bottom: var(--space-1); }
+  .metro-status { margin-top: var(--space-1); font-size: var(--type-meta); }
+}
+
+@media (min-width: 600px), (min-width: 540px) and (max-height: 479px) {
+  .metro-console { display: flex; align-items: center; justify-content: center; }
+  .metro-instrument, .metro-rhythm { min-width: 0; flex: 1 1 0; }
+  .metro-rhythm { margin-left: var(--space-4); }
+  #view-metro .step { margin-left: 1px; margin-right: 1px; }
+  #view-metro .wheel-wrap { width: 100%; }
+}
+
+@media (min-width: 540px) and (max-height: 479px) {
+  #view-metro .wheel-wrap { max-width: 185px; }
+}

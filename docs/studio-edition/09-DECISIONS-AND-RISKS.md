@@ -53,8 +53,8 @@ La [documentación de secretos de Wrangler](https://developers.cloudflare.com/wo
 
 1. **Antes de 1.1**, ¿qué diseño final de marca se aprueba y bajo qué condiciones se distribuyen los componentes licenciados? Solicitar revisión de activos y licencias, sin inventar permiso de redistribución.
 2. **Antes de integrar recursos o instalar**, confirmar versiones, licencias, artefactos y modificación exacta de lock para Haptics. Sin permiso solo preparar especificación y pruebas independientes.
-3. **Antes de 4.1**, aprobar mediante escucha los cuatro timbres, método de síntesis o derechos de muestras y nivel relativo. Clásico debe conservar referencia actual. Si faltan decisiones continuar solo el reloj con señal sintética.
-4. **Antes de aceptación física**, identificar modelos y WebView de tablet Android 7 y Android reciente, ruta de medición de audio y permisos de candidato en Actions. En 12.1, canal seguro de provisión local.
+3. **Antes de 4.1**, aprobar mediante escucha los cuatro timbres, método de síntesis o derechos de muestras y nivel relativo. A14 determina que la decisión se toma escuchando el banco de timbres; Clásico debe conservar su referencia actual. Si faltan decisiones continuar solo el reloj con señal sintética.
+4. **Antes de aceptación física**, A20 fija el banco actual y deja pendientes una tablet Android 7 física y la ruta de captura de audio por cable/interfaz. En 12.1, canal seguro de provisión local.
 
 Añadir nuevas decisiones con fecha, autor, tarea, evidencia, alternativas, impacto y estado. Solo el propietario mueve una decisión de producto a A. No incluir nunca un secreto.
 
@@ -108,3 +108,28 @@ Compilación en Actions, firma local con apksigner y publicación separada. Copi
 ## A12 · Prioridad vigente aprobada por el propietario
 
 Aplazar 0.3, 9.3 y 9.4. Volver temporalmente al workflow original de compilación y entrega manual sin habilitar distribución automática. Mantener evidencia del APK y de su firma, respaldo, restauración y continuidad de datos antes de autorizar entrega a usuarios. Si la firma es incompatible, retener entrega hasta aprobar y ensayar la migración. Mantener las obligaciones de Essentia.js y el alcance funcional y de compatibilidad aprobado en las demás fichas. Ver la modalidad manual de [12](12-UPDATE-AND-DISTRIBUTION.md).
+
+## R1 · Decisiones y desviación documental · 2026-12-16
+
+Las decisiones siguientes fueron comunicadas y autorizadas por el propietario para R1. No alteran el producto ni autorizan otras fases.
+
+|ID|Decisión del propietario|Alcance y estado|
+|---|---|---|
+|A13|Mantener una cadena estricta de dependencias técnicas, sin saltar prerequisitos ni fichas.|La aceptación física se registra por separado y puede quedar pendiente mientras avance el trabajo técnico autorizado en orden. Una falla física posterior puede reabrir la fase.|
+|A14|Resolver la selección del banco de timbres mediante escucha.|No aceptar timbres por una comparación numérica aislada. Escucha y aprobación del propietario siguen pendientes en la ficha correspondiente.|
+|A15|Aceptar el riesgo npm identificado como limitado al árbol de desarrollo, sin actualizar Capacitor en R1.|No ejecutar una actualización automática de dependencias. Revaluar el riesgo en la ficha autorizada que corresponda.|
+|A16|Mantener Deshacer con ventana de 15 segundos como limitación conocida bajo WCAG 2.2.1.|Registrar la limitación y no declarar conformidad integral de ese criterio por este control.|
+|A17|El propietario informa que el Worker está desplegado.|La comprobación de que la ruta funcione queda para su ficha. Hacerla sin tráfico real al proveedor ni datos reales.|
+|A18|Registrar el harness de roles Sol/Terra/Luna y las referencias DeepSeek 1017/1214; Qwen queda sin confirmar.|No inferir el modelo concreto desde el alias. Cada ejecución registra lo que el harness informe y deja explícita la incertidumbre.|
+|A19|Al cerrar cada fase, después de revisión independiente favorable y aceptación expresa del propietario, commit y push ocurren juntos en un único acto autorizado.|El push a main/master dispara build-apk.yml y produce el APK del mismo SHA. Registrar SHA, run y artefacto. No hay commits automáticos ni push sin aceptación. La aceptación física es separada y una falla posterior puede reabrir la fase.|
+|A20|Banco físico vigente: Samsung A70 con instalación limpia y datos sintéticos; emulador Android Studio en API 24/25 y versiones recientes; iPhone 14 Pro Max con Safari por IP local.|Pendientes: tablet Android 7 física y ruta de captura de audio por cable/interfaz. El emulador no sustituye la verificación física.|
+|A21|Incluir como elementos estándar de cada ficha el mapa harness/rol/modelo y una cláusula contra la detención prematura.|La ficha identifica asignación y modelo confirmado/no confirmado. Ante un bloqueo local, se registra, se pregunta cuando haga falta y se continúa el trabajo independiente autorizado.|
+
+### Desviación autorizada de revisión independiente
+
+|Unidad|Acto documentado|Desviación observada|
+|---|---|---|
+|0.2|R1 registra la aceptación comunicada por el propietario; 10 le asigna fecha 2026-12-11.|El dictamen de 12, fechado el 2026-12-11, aún indica «en revisión» y solicita aprobación. Se deja visible la contradicción documental pendiente de reconciliar. No consta un dictamen independiente separado previo a la aceptación; no se fabrica un dictamen retroactivo.|
+|1.1|Integración técnica autorizada por el propietario el 2026-12-13, registrada en 10.|No consta un dictamen independiente separado previo a esa integración. Se conserva el registro histórico; no se fabrica un dictamen retroactivo.|
+
+La desviación queda asentada para reconciliar el historial. Las fichas siguientes usan la cadena A13 y la puerta de cierre A19; las aceptaciones y validaciones físicas siguen siendo estados separados.

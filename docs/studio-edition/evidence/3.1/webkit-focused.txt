@@ -1,0 +1,28 @@
+✔ 3.1 el slider expone y alcanza ambos límites mediante teclado (2230.49ms)
+✔ 3.1 el ratón conserva continuidad, pausa en el centro y cancela al girar la pantalla (1486.3194ms)
+ℹ traza angular 179°, −179°, centro y reanclaje, +9°, cancelación: 100 → 101 → 101 → 104 → 104
+✔ 3.1 los cambios externos entre muestras invalidan la fracción anterior del gesto (1295.3093ms)
+✔ 3.1 las muestras coalescentes aportan trayectoria y mantienen arco, escala y BPM sincronizados (989.1042ms)
+✔ 3.1 el puntero táctil termina por segundo dedo, cancelación y captura perdida (934.9565ms)
+﹣ 3.1 un arrastre táctil del navegador reserva el anillo y permite desplazar desde el centro (0.2013ms) # SKIP
+✔ 3.1 el fallback identifica el toque original y mantiene el ajuste por ratón (1206.8778ms)
+✔ 3.1 el dial es inmediato en los cuatro perfiles y con reducción del sistema (1313.9428ms)
+✔ 3.1 TAP conserva 120 BPM para 500 ms y descarta intervalos tras una pausa (1035.6618ms)
+✔ 3.1 TAP con entrada táctil del navegador registra un solo toque por pulsación (1226.1365ms)
+✔ el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms (1032.3262ms)
+✔ la rueda no emite hápticos al intentar sobrepasar 30 o 300 BPM (1226.6238ms)
+✔ FLIP reemplaza antes de medir y restaura estilos CSSOM al cancelar antes y después de rAF (968.8199ms)
+ℹ {"firstOrder":["rect","rect","rect","rect","flush"],"original":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFirst":[[["translate(-25.125px, 0px)",""],["none",""]],[["translate(-25.125px, 0px) rotate(2deg)",""],["none",""]]],"duringSecond":[[["translate(-50.25px, 0px)",""],["none",""]],[["translate(-50.25px, 0px) rotate(2deg)",""],["none",""]]],"staleCancel":false,"beforeFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFrame":[[["none",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]],[["rotate(2deg)",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]]],"afterFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"reasons":["replaced","cancelled","cancelled"]}
+✔ Q8 legado · conserva BPM visible, límites y persistencia temporal de catálogo (1032.9887ms)
+✔ Q8 · Detener durante resume pendiente nunca programa una fuente (1442.5676ms)
+✔ Q8 · salida web real o error explícito cuando el motor carece de AudioContext (1325.8645ms)
+ℹ AudioContext y webkitAudioContext ausentes. Se verificó degradación, sin salida nativa.
+✔ Q8 · ocultar durante audio activo libera un wake lock tardío y no reinicia al volver (1073.952ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 19902.5264

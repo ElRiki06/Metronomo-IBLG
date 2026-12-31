@@ -1,0 +1,10 @@
+✔ 3.1 un arrastre táctil del navegador reserva el anillo y permite desplazar desde el centro (1536.8179ms)
+ℹ {"value":"90","trace":[["pointerdown","dial-hit","touch",true],["gotpointercapture","dial-hit","touch",true],["pointerup","dial-hit","touch",true]]}
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2379.6491

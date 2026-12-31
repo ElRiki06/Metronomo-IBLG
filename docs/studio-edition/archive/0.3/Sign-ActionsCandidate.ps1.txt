@@ -1,0 +1,157 @@
+#requires -Version 7.4
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string] $CandidateDirectory,
+    [Parameter(Mandatory)][ValidatePattern('^[\w.-]+/[\w.-]+$')][string] $ExpectedRepository,
+    [Parameter(Mandatory)][ValidatePattern('^refs/heads/[^\r\n]+$')][string] $ExpectedRef,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string] $ExpectedCommit,
+    [Parameter(Mandatory)][ValidatePattern('^[1-9][0-9]*$')][string] $ExpectedRunId,
+    [Parameter(Mandatory)][ValidatePattern('^[1-9][0-9]*$')][string] $ExpectedRunAttempt,
+    [Parameter(Mandatory)][ValidateRange(1,2100000000)][int] $ExpectedVersionCode,
+    [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string] $ExpectedManifestSha256,
+    [Parameter(Mandatory)][string] $Keystore,
+    [Parameter(Mandatory)][string] $BuildToolsDirectory,
+    [Parameter(Mandatory)][string] $JavaExecutable,
+    [Parameter(Mandatory)][string] $OutputApk
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$packageId = 'com.setlisttempo.app'
+$certificate = '1677eee04c7c9e64b3e15e209136b207ed61899ac8196f7f7f617ecdcd52ec9a'
+$apkName = 'candidate-unsigned.apk'
+$workflow = '.github/workflows/private-unsigned-apk.yml'
+$inputs = (Resolve-Path -LiteralPath $CandidateDirectory).ProviderPath
+$manifestFile = Get-Item -LiteralPath (Join-Path $inputs 'provenance.json')
+if ($manifestFile.Length -gt 16384) { throw 'Manifiesto demasiado grande.' }
+$manifestBytes = [IO.File]::ReadAllBytes($manifestFile.FullName)
+$manifestHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($manifestBytes))
+if ($manifestHash -ne $ExpectedManifestSha256) { throw 'SHA-256 del manifiesto distinto del aprobado.' }
+$manifest = [Text.Encoding]::UTF8.GetString($manifestBytes) | ConvertFrom-Json -AsHashtable
+if ($manifest -isnot [System.Collections.IDictionary] -or
+    $manifest.schemaVersion -ne 1 -or $manifest.repository -cne $ExpectedRepository -or
+    $manifest.workflow -cne $workflow -or $manifest.event -cne 'workflow_dispatch' -or
+    $manifest.ref -cne $ExpectedRef -or $manifest.commit -ne $ExpectedCommit -or
+    $manifest.runId -cne $ExpectedRunId -or $manifest.runAttempt -cne $ExpectedRunAttempt -or
+    $manifest.packageId -cne $packageId -or $manifest.versionCode -ne $ExpectedVersionCode -or
+    $manifest.apk -cne $apkName -or $manifest.apkSha256 -notmatch '^[0-9a-f]{64}$' -or
+    $manifest.apkBytes -le 0 -or [string]::IsNullOrWhiteSpace($manifest.versionName)) {
+    throw 'Los metadatos del candidato no coinciden con la ejecución y versión aprobadas.'
+}
+
+$output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputApk)
+if ([IO.Path]::GetExtension($output) -ine '.apk' -or (Test-Path -LiteralPath $output)) {
+    throw 'Indique una salida .apk que todavía no exista.'
+}
+$parent = (Resolve-Path -LiteralPath ([IO.Path]::GetDirectoryName($output))).ProviderPath
+$tools = (Resolve-Path -LiteralPath $BuildToolsDirectory).ProviderPath
+$aapt = (Get-Item -LiteralPath (Join-Path $tools 'aapt2.exe')).FullName
+$align = (Get-Item -LiteralPath (Join-Path $tools 'zipalign.exe')).FullName
+$signer = (Get-Item -LiteralPath (Join-Path $tools 'lib/apksigner.jar')).FullName
+$java = (Get-Item -LiteralPath $JavaExecutable).FullName
+$key = (Get-Item -LiteralPath $Keystore).FullName
+
+function Assert-UnsignedApk([string] $Path) {
+    $file = [IO.File]::OpenRead($Path)
+    try {
+        $zip = [IO.Compression.ZipArchive]::new($file, [IO.Compression.ZipArchiveMode]::Read, $true)
+        try {
+            foreach ($entry in $zip.Entries) {
+                if ($entry.FullName -match '^META-INF/(?:[^/]+\.(?:SF|RSA|DSA|EC)|SIG-[^/]+)$') {
+                    throw 'El candidato contiene una firma JAR previa.'
+                }
+            }
+        } finally { $zip.Dispose() }
+
+        $size = [int][Math]::Min(65557, $file.Length)
+        $tail = [byte[]]::new($size)
+        $file.Position = $file.Length - $size
+        $file.ReadExactly($tail)
+        $position = $size - 22
+        while ($position -ge 0) {
+            if ([BitConverter]::ToUInt32($tail, $position) -eq 0x06054b50 -and
+                $position + 22 + [BitConverter]::ToUInt16($tail, $position + 20) -eq $size) { break }
+            $position--
+        }
+        if ($position -lt 0) { throw 'ZIP sin registro final válido.' }
+        $central = [BitConverter]::ToUInt32($tail, $position + 16)
+        if ($central -lt 16 -or $central -ge ($file.Length - $size + $position)) {
+            throw 'Directorio central no admitido.'
+        }
+        $footer = [byte[]]::new(20)
+        $file.Position = $central - 16
+        $file.ReadExactly($footer)
+        if ([BitConverter]::ToUInt32($footer, 16) -ne 0x02014b50) { throw 'Directorio central inválido.' }
+        if ([Text.Encoding]::ASCII.GetString($footer, 0, 16) -ceq 'APK Sig Block 42') {
+            throw 'El candidato ya contiene un bloque de firma APK.'
+        }
+    } finally { $file.Dispose() }
+}
+
+function Assert-ApkMetadata([string] $Path) {
+    $badging = & $aapt dump badging $Path
+    if ($LASTEXITCODE -ne 0) { throw 'AAPT2 no pudo leer el APK.' }
+    $package = @($badging | Select-String "^package: name='([^']+)' versionCode='([1-9][0-9]*)' versionName='([^']+)'")
+    if ($package.Count -ne 1 -or $package[0].Matches[0].Groups[1].Value -cne $packageId -or
+        $package[0].Matches[0].Groups[2].Value -ne [string]$ExpectedVersionCode -or
+        $package[0].Matches[0].Groups[3].Value -cne $manifest.versionName -or
+        ($badging | Select-String '^application-debuggable\b')) {
+        throw 'PackageId, versión o modo de compilación inesperados.'
+    }
+    & $align -c -P 16 4 $Path
+    if ($LASTEXITCODE -ne 0) { throw 'APK no alineado para 4 bytes y páginas nativas de 16 KiB.' }
+}
+
+$temp = Join-Path $parent ('.setlist-sign-' + [Guid]::NewGuid().ToString('N'))
+[IO.Directory]::CreateDirectory($temp) | Out-Null
+$unsigned = Join-Path $temp $apkName
+$signed = Join-Path $temp 'signed.apk'
+try {
+    [IO.File]::Copy((Join-Path $inputs $apkName), $unsigned)
+    if ((Get-Item -LiteralPath $unsigned).Length -ne $manifest.apkBytes -or
+        (Get-FileHash -LiteralPath $unsigned).Hash -ne $manifest.apkSha256) {
+        throw 'El tamaño o SHA-256 del APK no coincide con el manifiesto aprobado.'
+    }
+    Assert-UnsignedApk $unsigned
+    Assert-ApkMetadata $unsigned
+    if ([Console]::IsInputRedirected) { throw 'Use una terminal interactiva para introducir la contraseña.' }
+
+    $password = Read-Host 'Contraseña del PKCS#12' -AsSecureString
+    try {
+        $env:SETLIST_SIGNING_PASSWORD = [Net.NetworkCredential]::new('', $password).Password
+        $passwordSource = 'env:SETLIST_SIGNING_PASSWORD'
+        & $java -jar $signer sign --ks $key --ks-type PKCS12 --ks-key-alias setlist-tempo-release --ks-pass $passwordSource --key-pass $passwordSource --v1-signing-enabled true --v2-signing-enabled true --v4-signing-enabled false --out $signed $unsigned
+        if ($LASTEXITCODE -ne 0) { throw 'Falló apksigner.' }
+    } finally {
+        Remove-Item Env:SETLIST_SIGNING_PASSWORD -ErrorAction SilentlyContinue
+        $password.Dispose()
+    }
+
+    $verification = & $java -jar $signer verify --print-certs $signed
+    if ($LASTEXITCODE -ne 0) { throw 'La firma no verifica para el rango declarado por el APK.' }
+    $fingerprints = @($verification | Select-String '^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$')
+    if ($fingerprints.Count -ne 1 -or $fingerprints[0].Matches[0].Groups[1].Value -ne $certificate) {
+        throw 'El certificado del APK firmado difiere de la identidad permanente esperada.'
+    }
+    Assert-ApkMetadata $signed
+    $signedHash = (Get-FileHash -LiteralPath $signed).Hash
+    [IO.File]::Move($signed, $output)
+    [pscustomobject] @{
+        Repository = $ExpectedRepository
+        RunId = $ExpectedRunId
+        RunAttempt = $ExpectedRunAttempt
+        Commit = $ExpectedCommit
+        VersionCode = $ExpectedVersionCode
+        ManifestSha256 = $manifestHash
+        UnsignedSha256 = $manifest.apkSha256
+        SignedSha256 = $signedHash
+        CertificateSha256 = $certificate
+        OutputApk = $output
+    }
+} finally {
+    foreach ($path in @($unsigned, $signed)) {
+        if ([IO.File]::Exists($path)) { [IO.File]::Delete($path) }
+    }
+    [IO.Directory]::Delete($temp)
+}
+

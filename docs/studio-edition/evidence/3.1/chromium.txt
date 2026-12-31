@@ -1,0 +1,110 @@
+✔ guardar desde Biblioteca devuelve el foco al botón de la canción renderizada (2283.1253ms)
+✔ eliminar desde Biblioteca devuelve el foco a una acción disponible (1362.8282ms)
+✔ el selector filtrado encierra el foco aunque todas las canciones estén ocultas (1498.6648ms)
+✔ crear, renombrar y escribir el nombre de una copia admiten nombres repetidos (2080.0966ms)
+✔ Deshacer no recupera una canción eliminada de Biblioteca y reimportada con el mismo ID (2088.1676ms)
+✔ Deshacer restaura una aparición repetida de un respaldo anterior (1507.6004ms)
+✔ Deshacer mantiene la posición cuando la canción siguiente aparece más de una vez (1140.6189ms)
+✔ los modales de BPM, canción y respaldo recuperan el control que los abrió (2441.5859ms)
+✔ índice y detalle vacíos ofrecen una acción única y regreso desde Biblioteca (1967.605ms)
+✔ las tarjetas abren con teclado y el detalle distingue la canción cargada (1004.5911ms)
+✔ la canción cargada desde Biblioteca también se reconoce dentro de la playlist (917.2465ms)
+✔ el selector conserva selecciones entre filtros, no duplica y cancela sin guardar (2208.0912ms)
+✔ cada copia tiene nombre único, identificador propio y referencias independientes (2052.6554ms)
+✔ flechas y arrastre actualizan el orden persistido y cancelar revierte la vista previa (3070.7631ms)
+✔ importar un respaldo aditivo conserva el detalle, el scroll, Deshacer y la canción cargada (1959.9203ms)
+✔ retirar y deshacer conservan la biblioteca, la posición y el contexto activo (1859.295ms)
+✔ restaura el scroll desde el metrónomo y al cerrar el selector (1209.1679ms)
+✔ el índice restaura su scroll y Deshacer queda asociado a la playlist de origen (1397.8368ms)
+✔ Deshacer valida que la canción y la playlist todavía existen (2055.0831ms)
+✔ un respaldo v1 conserva su forma, orden y texto literal al importar y exportar (1618.7396ms)
+✔ el diálogo contiene el foco y el selector cabe a cinco anchos móviles y en tablet (3317.2398ms)
+✔ el arrastre táctil desplaza la lista larga y touchCancel conserva el orden (2060.7169ms)
+✔ la ruta de Touch Events reordena cuando Pointer Events no existe (961.0354ms)
+✔ YouTube carga el tempo de catálogo sin modificar el respaldo (1724.5311ms)
+✔ el detector analiza el MP3 de prueba y permite aplicar el resultado (3450.529ms)
+✔ 3.1 el slider expone y alcanza ambos límites mediante teclado (3393.0956ms)
+✔ 3.1 el ratón conserva continuidad, pausa en el centro y cancela al girar la pantalla (1572.8781ms)
+ℹ traza angular 179°, −179°, centro y reanclaje, +9°, cancelación: 100 → 101 → 101 → 104 → 104
+✔ 3.1 los cambios externos entre muestras invalidan la fracción anterior del gesto (1487.7537ms)
+✔ 3.1 el puntero táctil termina por segundo dedo, cancelación y captura perdida (1023.8937ms)
+✔ 3.1 un arrastre táctil del navegador reserva el anillo y permite desplazar desde el centro (1548.3049ms)
+ℹ {"value":"90","trace":[["pointerdown","dial-hit","touch",true],["gotpointercapture","dial-hit","touch",true],["pointerup","dial-hit","touch",true]]}
+✔ 3.1 el fallback identifica el toque original y mantiene el ajuste por ratón (2044.1128ms)
+✔ 3.1 el dial es inmediato en los cuatro perfiles y con reducción del sistema (1706.6812ms)
+✔ 3.1 TAP conserva 120 BPM para 500 ms y descarta intervalos tras una pausa (1123.1568ms)
+✔ captura las pantallas de referencia del estado heredado (1371.5853ms)
+✔ el shell renderiza Black & Mint y Nunito local en los tres pesos aprobados (2056.9003ms)
+✔ el helper crea iconos Lucide con color heredado y nombre accesible contextual (1471.8316ms)
+✔ la carga sin fuentes conserva el fallback local del sistema (1036.3435ms)
+✔ la app sigue utilizable si el helper Lucide opcional no carga (1065.4589ms)
+✔ el foco de teclado queda visible en un control nativo (1080.5869ms)
+✔ los pasos del metrónomo siguen siendo legibles mientras se pulsan (1641.7562ms)
+ℹ .step:not(.edit) pressed: 8.59:1
+ℹ .step.edit pressed: 8.59:1
+✔ contraste de transporte, pulsos, estado de navegación, bordes y foco (1091.3754ms)
+ℹ play text: 12.53:1
+ℹ stop text: 7.12:1
+ℹ stop surface: 7.12:1
+ℹ tap pulse text: 12.53:1
+ℹ beat fill: 12.80:1
+ℹ first beat fill: 10.34:1
+ℹ navigation active text: 11.46:1
+ℹ navigation default text: 7.86:1
+ℹ step functional border: 8.59:1
+ℹ select functional border: 8.59:1
+ℹ step focus ring: 15.51:1
+✔ Q15 conserva el área musical y verifica la geometría de la cápsula (1299.9017ms)
+✔ Q15 registra objetivos heredados de Metro y Biblioteca (1120.6324ms)
+✔ a 320px el título largo del metrónomo conserva el texto y su elipsis heredada (1354.188ms)
+✔ las opciones de Metro no invaden el borde con texto CSS duplicado (1174.7244ms)
+✔ cuota al guardar una canción conserva el formulario y permite reintentar (1574.2185ms)
+✔ un arrastre rechazado restaura el DOM y permite reordenar después (2442.8244ms)
+✔ retirar, Deshacer, duplicar y eliminar conservan su estado y permiten reintentar tras cuota (2955.2923ms)
+✔ otra pestaña reconcilia preferencias y notifica una revisión sin reescribir (1586.3505ms)
+✔ guardar inmediatamente combina el tempo pendiente con el respaldo y excluye BPM temporal (1752.9539ms)
+✔ cuota durante importación y flush conserva el borrador y reintenta sobre el último catálogo (1540.8758ms)
+✔ una edición externa se lee si está limpio y bloquea mezcla con un borrador abierto (2331.5877ms)
+✔ JSON corrupto permanece intacto y se puede recuperar desde Respaldo (1730.9466ms)
+✔ los colores y las repeticiones sobreviven al duplicar y al respaldo, al margen de preferencias (1943.4349ms)
+✔ motion y feedback se enlazan localmente y reaccionan a preferencias y reducción del sistema (1867.4581ms)
+✔ el dial emite hápticos solo al cambiar el BPM entero y respeta 80 ms (1040.8264ms)
+✔ la rueda no emite hápticos al intentar sobrepasar 30 o 300 BPM (1657.3552ms)
+✔ FLIP reemplaza antes de medir y restaura estilos CSSOM al cancelar antes y después de rAF (1272.6375ms)
+ℹ {"firstOrder":["rect","rect","rect","rect","flush"],"original":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFirst":[[["translate(-25.125px, 0px)",""],["none",""]],[["translate(-25.125px, 0px) rotate(2deg)",""],["none",""]]],"duringSecond":[[["translate(-50.25px, 0px)",""],["none",""]],[["translate(-50.25px, 0px) rotate(2deg)",""],["none",""]]],"staleCancel":false,"beforeFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"duringFrame":[[["none",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]],[["rotate(2deg)",""],["transform 200ms cubic-bezier(0.4, 0, 0.6, 1)",""]]],"afterFrame":[[["none","important"],["opacity 80ms linear","important"]],[["rotate(2deg)","important"],["opacity 80ms linear","important"]]],"reasons":["replaced","cancelled","cancelled"]}
+✔ Q8 legado · conserva BPM visible, límites y persistencia temporal de catálogo (1274.399ms)
+✔ Q8 · Detener durante resume pendiente nunca programa una fuente (1725.1751ms)
+✔ Q8 · salida web real o error explícito cuando el motor carece de AudioContext (2349.3699ms)
+✔ Q8 · ocultar durante audio activo libera un wake lock tardío y no reinicia al volver (1517.7579ms)
+✔ Q5 · Atrás web vuelve al disparador del detector y conserva historial externo (2829.9182ms)
+✔ Q5/Q15 · el compacto permanece operativo en todos los tamaños y ofrece Detener en un modal (3079.6676ms)
+✔ Q5 · navegación rápida conserva búsqueda, foco, scroll y contexto de playlist (2836.6051ms)
+✔ Q5 · Android simulado registra Atrás una vez y entrega la raíz a minimizar (1428.7584ms)
+✔ revisión 2.2 · recargar conserva el detalle y permite Atrás y Adelante (3786.4827ms)
+✔ revisión 2.2 · el título y BPM del compacto cambian juntos al aplicar Configure (1971.423ms)
+✔ Q5 · una ruta solicitada durante history.go conserva un solo retorno (1454.9324ms)
+✔ Q5 · el dock sin Web Animations y Detener conservan el borrador del modal (1888.608ms)
+✔ Q6 · reemplazar una hoja conserva el disparador y los borradores se descartan al salir (2118.1223ms)
+✔ Q6 · confirmaciones no se cierran con el fondo y mantienen Cancelar como foco inicial (1959.1078ms)
+✔ Q6 · el asa y sus botones cambian nivel, cancelan el arrastre al girar y generan una salida decorativa (3776.4721ms)
+✔ Q6 · la reducción del sistema y el fallback sin dialog conservan foco y cierre (1465.2571ms)
+✔ Q6 · texto, acciones y foco de las hojas conservan contraste AA sobre la superficie real (1883.401ms)
+ℹ {"title":15.52466429690085,"label":7.089730762551749,"input":15.52466429690085,"buttons":[["Cancelar",15.52466429690085],["Guardar",12.531340133278738]],"focus":12.799988646904037}
+ℹ selector placeholder 7.09:1
+✔ Q6 · la hoja nativa mantiene el foco dentro tras Tab y Shift+Tab en altura reducida (1362.3849ms)
+ℹ {"reverseFocus":{"id":"","action":"cancel","inside":true},"forwardFocus":{"id":"pl-picker-search","inside":true}}
+✔ Q15 · las hojas conservan límites, acciones fijas y niveles en tamaños representativos (5157.9387ms)
+ℹ sheet 390x844 {"card":{"top":253.203125,"right":382,"bottom":844,"height":590.796875},"head":{"top":261.203125,"bottom":329.203125},"footer":{"top":782,"bottom":832,"height":50},"actions":[{"top":786,"right":264.21875,"bottom":828,"width":94.84375,"hidden":false},{"top":786,"right":363,"bottom":828,"width":90.78125,"hidden":false}],"width":390,"height":844}
+✔ revisión 2.3 · close nativo tardío respeta la hoja reabierta (1404.3402ms)
+✔ revisión 2.3 · reemplazar durante el arrastre invalida la suelta anterior (1245.0486ms)
+✔ revisión 2.3 · fallback conjunto cubre el viewport y encierra el foco sin inert (1457.0753ms)
+✔ revisión 2.3 · teclado simulado y texto al 200% mantienen Detener, Cancelar y Guardar alcanzables (1240.2461ms)
+✔ revisión 2.3 · expandir confirma la altura final antes de animar solo transform (1782.1524ms)
+ℹ tests 82
+ℹ suites 0
+ℹ pass 82
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 106269.4779

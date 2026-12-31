@@ -4,6 +4,10 @@ La ficha de entrada canónica es [0.1](#t0-1). Cualquier referencia externa a 0.
 
 Cada bloque de cita es copiable en una sesión nueva con el repositorio. No necesita el chat. Para ejecutar una fase completa usar su instrucción de fase y las fichas de esa sección en orden, con una sola ficha activa a la vez. Para una subfase aislada basta su cita. Las llaves en rutas enumeran opciones de archivos, no comandos de shell. La lista de escritura es límite superior, no obligación de tocar todos los archivos. Los documentos se consultan por sección. Ejecutar las skills en persona, sin delegación automática. Si una skill no está instalada, informar y usar el control manual equivalente sin descargar herramientas.
 
+Toda ficha registra su mapa de harness, rol y modelo concreto cuando se pueda confirmar. Conservar los alias Sol/Terra/Luna y las referencias DeepSeek 1017/1214; Qwen sigue sin confirmar hasta comprobarlo. Incluir una cláusula anti-detención prematura: ante un bloqueo local, documentar y preguntar si falta evidencia o una decisión, y continuar lo independiente que ya esté autorizado. Respetar la cadena estricta de dependencias técnicas; la aceptación física se registra por separado y puede quedar pendiente.
+
+Al cierre de fase, exigir revisión independiente favorable y aceptación expresa del propietario antes del único acto autorizado de commit y push. El push activa build-apk.yml para el mismo SHA y se documentan run y artefacto. No hay commits automáticos ni push sin aceptación. Esta regla A19 prevalece sobre redacciones heredadas que enumeren commit y push como permisos separados: después de la aceptación, ambos se autorizan y ejecutan juntos. La aceptación física es separada y puede reabrir la fase.
+
 ## F0 · Definición del producto
 
 > F0 activo comprende 0.1 y 0.2, aceptadas. 0.3 está aplazada por decisión del propietario. La siguiente ficha habilitable es 1.1, con autorización separada.

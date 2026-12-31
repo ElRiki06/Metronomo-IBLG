@@ -1,0 +1,4 @@
+url: http://127.0.0.1:49372/
+ttfb: 3.1ms  fcp: 104ms  lcp: 104ms  cls: 0  inp: -
+lcp: element: div
+hydration: -  phases: 0  hydratedComponents: 0
