@@ -32,8 +32,10 @@ Thumbs.db
 *.pfx
 *.key
 *.pem
+*.mobileprovision
 keystore.properties
 key.properties
+local.properties
 
 # Planes y notas de trabajo
 /*PLAN.md
@@ -54,3 +56,14 @@ npm-debug.log*
 !/docs/studio-edition/evidence/2.1/*.log
 !/docs/studio-edition/evidence/2.2/*.log
 !/docs/studio-edition/evidence/2.3/*.log
+
+# APKs locales y artefactos de revisión
+/apk/
+*.apk
+*.aab
+*.idsig
+/MetronomoIBLG.apk
+/INVENTARIO_COMPLETO_SETLIST_TEMPO.md
+
+# Documentación operativa privada/local
+/docs/studio-edition/*PRIVATE*.md

@@ -1,52 +1,143 @@
 # Setlist Tempo
 
-App Android para músicos:
+Setlist Tempo es una app Android para músicos que necesitan preparar y ejecutar un set con tempos claros. Reúne metrónomo, biblioteca de canciones, playlists y detección de BPM en una sola interfaz pensada para uso rápido en ensayo o escenario.
 
-- **Metrónomo** con rueda (gira con el dedo, 120 BPM por vuelta), botones ±1 / ±5, escribir el BPM a mano y botón **TAP**.
-- **Biblioteca** de canciones con tempo, compás, artista y notas. Búsqueda (por título, artista o BPM) y orden.
-- **Playlists / setlists**: reordenar, reproducir y avanzar de canción con ‹ › (cada canción carga su tempo).
-- **Detector de BPM**: elige un MP3 (máx. 12 MB / 5 min), analiza el fragmento de 12 s con más energía sin subir el audio y aplica el tempo al metrónomo. Permite ÷2 / ×2.
-- Funciona sin internet. Los datos se guardan en el teléfono; hay **Respaldo** (copiar/pegar JSON) para pasarlos a otro dispositivo.
+> Estado del proyecto: en rediseño activo (Studio Edition). La base funcional ya existe, pero la experiencia visual y algunos flujos internos siguen evolucionando.
 
-Compatible con **Android 5.1 (API 22) en adelante**.
+## Qué hace
 
-## Obtener el APK (la forma más fácil: GitHub Actions)
+- **Metrónomo práctico**: ajuste por rueda, botones de ±1 / ±5, entrada manual de BPM y tap tempo.
+- **Biblioteca de canciones**: guarda título, artista, BPM, compás y notas; permite buscar y ordenar.
+- **Playlists para setlists**: organiza canciones, reordena, reproduce desde una lista y navega con anterior/siguiente.
+- **Detección local de BPM desde MP3**: analiza el archivo en el dispositivo (sin subir audio) usando Essentia.js en un Web Worker. Toma un fragmento de alta energía para acelerar el análisis y permite ajustar el resultado con ×2 / ÷2.
+- **Consulta de BPM por enlace de YouTube**: busca el tempo en un catálogo externo a través de un backend propio en Cloudflare Workers. El resultado se aplica a la sesión actual y no se guarda en la biblioteca.
+- **Respaldo local**: exportación/importación en JSON para mover datos entre dispositivos.
+- **Uso offline-first**: la biblioteca, playlists y el metrónomo funcionan sin conexión. Solo la consulta por YouTube y enlaces externos requieren internet.
 
-1. Crea un repositorio en GitHub y sube todo este proyecto (sin `node_modules`; ya está en `.gitignore`).
-2. Entra a la pestaña **Actions → Build APK → Run workflow** (también corre solo en cada push a `main`).
-3. Al terminar, descarga el artefacto **setlist-tempo-apk** → contiene `app-debug.apk`.
-4. Cópialo al teléfono, ábrelo y permite "instalar apps de orígenes desconocidos".
+## Stack
 
-## Compilar en tu PC
+- **Frontend**: HTML, CSS y JavaScript vanilla (sin bundler), servido desde `www/`.
+- **App móvil**: Capacitor 6 + Android (minSdk 22, target/compileSdk 34).
+- **Audio/análisis**: Web Audio API para el metrónomo y Essentia.js 0.1.3 para detección local de BPM.
+- **Backend opcional**: Cloudflare Worker (`backend/`) en TypeScript para la consulta de BPM por YouTube/Sonovault.
+- **CI**: GitHub Actions compila un APK debug instalable.
 
-Requisitos: Node 18+, JDK 17 y Android SDK (o Android Studio).
+## Estructura del proyecto
 
-```bash
-npm install
-npx cap sync android
-cd android && ./gradlew assembleDebug      # Windows: gradlew.bat assembleDebug
-# APK: android/app/build/outputs/apk/debug/app-debug.apk
+```text
+.
+├── www/                  # UI web (entrada principal de la app)
+│   ├── app.js            # Orquestación de estado, vistas y acciones
+│   ├── audio/            # Motor de reproducción/tempo
+│   ├── bpm/              # Detección local y consulta YouTube
+│   ├── core/             # Datos, música y preferencias
+│   ├── ui/               # Shell, navegación, sheets, motion, dial
+│   └── views/            # Vistas
+├── android/              # Proyecto Android/Capacitor
+├── backend/              # Worker de Cloudflare para lookup de BPM
+├── tests/                # Pruebas Node para lógica web
+├── scripts/              # Utilidades de build/preparación
+└── .github/workflows/    # CI para APK debug
 ```
 
-O abre la carpeta `android/` con Android Studio (`npx cap open android`).
+## Desarrollo local
 
-## Editar la app
+### Requisitos
 
-Todo el código de la interfaz está en `www/` (`index.html`, `style.css`, `app.js` y `bpm/`, sin bundler).
-Después de cambiar algo: `npx cap sync android` y vuelve a compilar.
-También puedes probarla rápido en el navegador: `python -m http.server 8000 --directory www` y abre `http://localhost:8000` (el Worker del detector necesita HTTP, no `file://`).
+- Node.js 20+ (recomendado)
+- npm
+- Para Android: JDK 17 y Android SDK / Android Studio
 
-## Detector de BPM
+### Instalar dependencias
 
-El análisis usa `essentia.js` 0.1.3 (`RhythmExtractor2013` en modo `multifeature`) dentro de un Web Worker, con el audio decodificado localmente. Para mantenerlo rápido, elige el fragmento de 12 s con más energía de la canción (evita intros silenciosas y breakdowns) y lo convierte a mono 44.1 kHz antes de enviarlo al Worker. Si el audio dura menos de 12 s, analiza la canción completa.
+```bash
+npm ci
+```
 
-El resultado, el metrónomo, la biblioteca y las playlists usan siempre **BPM enteros** (redondeo al entero más cercano), incluidos los atajos ÷2 / ×2. El análisis tiene un límite de **30 segundos**: si se supera, se cancela la lectura, se cierra el contexto de decodificación, se termina el Worker y se muestra un error. No hay CDN ni se envía audio a ningún servidor.
+`npm ci` ejecuta la preparación de Essentia.js y copia los archivos necesarios a `www/vendor/essentia/` (esa carpeta está ignorada en Git).
 
-`npm install` (o `npm ci`) copia los archivos necesarios desde `node_modules` a `www/vendor/essentia` mediante `scripts/prepare-essentia.mjs`; esa carpeta está ignorada por Git. Para ejecutar las pruebas: `npm test`.
+### Probar en navegador
 
-Essentia.js se distribuye bajo **AGPL-3.0**. Conserva `www/vendor/essentia/LICENSE`, `AUTHORS.md` y `NOTICE.txt`; si distribuyes la app, cumple la licencia.
+```bash
+python -m http.server 8000 --directory www
+```
 
-## Notas
+Abre `http://localhost:8000`.
 
-- El APK generado es de **depuración** (firmado con la llave debug): sirve para instalar directo. Para publicar en Google Play hay que generar un APK/AAB firmado con tu propia llave.
-- Para cambiar nombre o paquete: `capacitor.config.json` (`appName`, `appId`) y luego `npx cap sync android`. El ícono es el predeterminado de Capacitor; se puede reemplazar con `@capacitor/assets`.
+> La detección local de BPM usa Web Worker, así que conviene probar por HTTP y no con `file://`.
+
+## Pruebas
+
+Frontend/lógica web:
+
+```bash
+npm test
+```
+
+Backend (requiere dependencias instaladas en `backend/`):
+
+```bash
+cd backend
+npm ci
+npm test
+```
+
+## Compilar APK (debug)
+
+```bash
+npm run apk
+```
+
+Salida esperada:
+
+```text
+android/app/build/outputs/apk/debug/app-debug.apk
+```
+
+También puedes abrir `android/` en Android Studio después de sincronizar:
+
+```bash
+npm run sync
+```
+
+## Backend de BPM por YouTube
+
+El frontend consulta el endpoint configurado en `www/bpm/youtube.js`. El backend vive en `backend/` y expone:
+
+- `POST /api/bpm/youtube` con `{ "videoId": "..." }`
+- `GET /api/health`
+
+Configuración local (no commitear secretos):
+
+```bash
+cd backend
+# crear .dev.vars o .env local con:
+# SONOVAULT_API_KEY=...
+npm run dev
+```
+
+Notas de seguridad del backend:
+
+- CORS restringido a orígenes locales/Capacitor.
+- Validación estricta del body (`videoId` de 11 caracteres).
+- Rate limiting por IP y global.
+- Sin almacenamiento de secretos en el repositorio.
+
+## Privacidad y seguridad
+
+- El análisis de BPM desde archivo se hace localmente en el dispositivo/navegador.
+- No se sube el MP3 a servidores propios.
+- La biblioteca y preferencias se guardan en almacenamiento local.
+- El respaldo JSON se genera bajo demanda por el usuario.
+- No hay claves API dentro de `www/` ni en el código cliente versionado.
+- Los archivos locales sensibles (`.env`, keystores, APKs locales, propiedades locales de Android, etc.) están ignorados por Git.
+
+## Notas de distribución
+
+- El APK de CI es de depuración (debug), útil para pruebas internas.
+- Para publicar en tienda se requiere un flujo de firma release separado y gestión segura de credenciales.
+- El package/app ID actual es `com.setlisttempo.app`.
+
+## Licencias de terceros
+
+Essentia.js se distribuye bajo AGPL-3.0. Este repositorio conserva los avisos de licencia en `www/vendor/essentia/` cuando se preparan los assets (`LICENSE`, `AUTHORS.md`, `NOTICE.txt`). Si distribuyes la app, asegúrate de cumplir con los términos de la licencia correspondiente.
